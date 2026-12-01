@@ -32,3 +32,6 @@ htmlcov/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Downloaded speech models (large, re-downloadable)
+models/

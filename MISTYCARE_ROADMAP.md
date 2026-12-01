@@ -65,7 +65,6 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 - **Software roadmap complete and verified (2026-12-01):** 2.x, 3.x, 4.x, 5.x, 6.x, 7.x, 9.x, 10.x, 12.x and 13.x (except 13.7). 44 offline tests pass, plus one live DeepSeek run.
 - **Waiting on the owner:**
   - Run `python scripts/create_api_token.py` (the dashboard and API need it).
-  - Approve downloading a Vosk speech model (the package is installed; the model is a separate download).
 - **Next (🤖):** Phase 12 real Misty 2 integration (section 8) and 13.7 hardware validation, when the robot is available and real-robot work is authorized.
 - **Out of scope:** Phase 14 / Branch 10 (Gen 2 hardware).
 ---
@@ -193,7 +192,7 @@ The result is a NEEDS_REVIEW event that includes the detector's limitation. It n
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 7.1 | Speech-to-text | ✅ 2026-12-01 (offline) | `speech/speech_to_text.py`. Offline Vosk only (`vosk==0.3.45` installed in `.venv` 2026-12-01; it replaced the unverified `utterpy` pin), injectable backend, WAV validation, contained errors, `NO_SPEECH_RECOGNIZED` / `LOW_CONFIDENCE` (<0.5), statistics. **Remaining:** download a Vosk language model and set `SPEECH_MODEL_PATH`, then check real accuracy. |
+| 7.1 | Speech-to-text | ✅ 2026-12-01 (real model) | `speech/speech_to_text.py`, offline Vosk (`vosk==0.3.45`). **English model `vosk-model-small-en-us-0.15` installed** in `models/` (git-ignored) via `SPEECH_MODEL_PATH`. Real check: a 5.3 s Windows-TTS clip, "Hello Misty, please remind me to take my medicine at eight o'clock", was transcribed word-perfect in 0.85 s (confidence 1.0). **Malay:** Vosk has no Malay (or Indonesian) model, so Malay speech recognition is ⛔ until another engine is chosen. Real-voice accuracy with Misty's microphone is 🤖 (8.6). |
 | 7.2 | Text-to-speech | ✅ 2026-12-01 | `speech/speech_output.py`. Speaks the Markdown-free `speech_text` from 2.7.4. Voice configuration covers speech rate 0.5–2.0, pitch 0.5–2.0 and volume 0–100 (validated). Playback control: `stop()`. Estimated SPEAKING/IDLE playback state. `RobotInterface` gained optional `set_voice` and `stop_speaking`, which the simulation implements. API: `GET/PUT /api/v1/voice/settings`, `POST /api/v1/voice/stop`. Real Misty playback is 🤖 (8.4). |
 | 7.3 | Voice interaction pipeline | ✅ 2026-12-01 | New `speech/voice_pipeline.py` (`VoiceInteractionPipeline`), which `/api/v1/voice/chat` now calls; the logic used to sit in the HTTP route. Steps: WAV → VAD → STT → companion/AI → optional speech. Outcomes: RESPONDED, NO_SPEECH, LOW_CONFIDENCE (asks the user to repeat; uncertain text never reaches the AI), AI_FAILED (speaks the engine fallback), INTERRUPTED. |
 | 7.4 | Voice activity detection | ✅ 2026-12-01 | `speech/voice_activity.py`. Speech and silence detection, segmentation, a minimum speech length and pause bridging. The pipeline uses it to skip STT and AI on silent audio. Live microphone capture is 🤖: in deployment audio comes from Misty 2's microphones (8.6). |
