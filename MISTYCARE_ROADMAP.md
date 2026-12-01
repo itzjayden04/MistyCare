@@ -65,7 +65,7 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 - **Software roadmap complete and verified (2026-12-01):** 2.x, 3.x, 4.x, 5.x, 6.x, 7.x, 9.x, 10.x, 12.x and 13.x (except 13.7). 44 offline tests pass, plus one live DeepSeek run.
 - **Waiting on the owner:**
   - Run `python scripts/create_api_token.py` (the dashboard and API need it).
-- **Next (🤖):** Phase 12 real Misty 2 integration (section 8) and 13.7 hardware validation, when the robot is available and real-robot work is authorized.
+- **Current (🤖):** Phase 12 real Misty 2 integration (section 8): adapter running on hardware; owner to choose which simulation-only features to enable for real mode.
 - **Out of scope:** Phase 14 / Branch 10 (Gen 2 hardware).
 ---
 
@@ -202,9 +202,18 @@ The result is a NEEDS_REVIEW event that includes the detector's limitation. It n
 
 # 8. Branch 7: Misty 2 Hardware Integration
 
-All items 🤖 **Hardware-dependent**: they need a real Misty 2 and the owner's go-ahead for real-robot work. Simulation remains the development mode. The software side is ready for it: `RobotInterface` defines speak, `set_voice`, `stop_speaking`, move/stop, LED and expression, and every service uses only that interface. A `MistyRealRobot` adapter (Misty REST API) is the next step once the hardware is available.
+Real adapter: `robot/misty_real.py` (`ROBOT_MODE=REAL`). Offline test: `tests/test_misty_real_adapter_manual.py`. Hardware check: `python -m tests.hardware_misty_manual read|visual|speech|move`. First run on a real Misty 2 (software 2.0.2.11660) on 2026-12-01; owner observations are noted below. Safety: speed capped at 20%, drive commands auto-stop after 1.5 s, stop on disconnect.
 
-8.1 Connection management · 8.2 Misty API integration · 8.3 Movement integration · 8.4 Speech output integration · 8.5 LED & expression integration · 8.6 Sensor integration · 8.7 Robot state monitoring · 8.8 Simulation-to-hardware compatibility.
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| 8.1 | Connection management | 🔶 | Connect verified on hardware; disconnect/reconnect tested offline only. |
+| 8.2 | Misty API integration | 🔶 | REST calls work; error handling tested offline only. |
+| 8.3 | Movement integration | 🔶 | Owner saw Misty move. On the first run only the right turn was visible; confirmation of both directions is pending. |
+| 8.4 | Speech output integration | 🔶 | Speech stage run by owner; confirmation that speaking and stop were heard is pending. |
+| 8.5 | LED & expression integration | ✅ 2026-12-01 | Owner reported the light/face stage works. |
+| 8.6 | Sensor integration | ⬜ / 🤖 | Camera and microphone are not connected to MistyCare. |
+| 8.7 | Robot state monitoring | 🔶 | Battery and version read from hardware (battery health 26%: worn). |
+| 8.8 | Simulation-to-hardware compatibility | 🔶 | Starts in REAL mode; owner reported the dashboard working. Still simulation-only: movement routines, copycat, ambient, proactive check-ins, reminder light notices, patrol, night watch, person observation, escalation, simulated presence. |
 
 # 9. Branch 8: Backend, API & Control Layer
 
@@ -286,7 +295,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 9 | Backend & API | 9 | ✅ |
 | 10 | Monitoring dashboard | 10 | ✅ |
 | 11 | Monthly report engine | 6 | ✅ |
-| 12 | Real Misty hardware | 8 | 🤖 next, needs the robot |
+| 12 | Real Misty hardware | 8 | 🔶 in progress on real robot |
 | 13 | Testing, validation, deployment | 13 | ✅ (13.7 🤖) |
 | 14 | Gen 2 hardware | 11 | ✖ out of scope |
 
