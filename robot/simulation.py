@@ -1,0 +1,332 @@
+"""
+MistyCare - Robot Simulation
+
+Simulates Misty 2 robot operations
+without requiring physical hardware.
+"""
+import math
+
+from robot.robot_interface import RobotInterface
+from monitoring.logger import setup_logger
+from monitoring.health_check import report_health
+
+
+
+# ==========================================
+# LOGGER
+# ==========================================
+
+logger = setup_logger("MistyCare.RobotSimulation")
+
+
+# ==========================================
+# ROBOT SIMULATION
+# ==========================================
+
+class MistySimulation(RobotInterface):
+
+    """
+    Simulated implementation of Misty 2.
+
+    This class allows MistyCare to test robot
+    operations without physical hardware.
+    """
+
+    def __init__(self):
+
+        self.connected = False
+        self.moving = False
+        self.current_speech = None
+        self.expression = "NEUTRAL"
+
+        self.velocity = {
+            "linear": 0.0,
+            "angular": 0.0
+        }
+
+        self.led_color = {
+            "red": 0,
+            "green": 0,
+            "blue": 0
+        }
+
+        logger.info("Misty simulation initialized.")
+
+    # ======================================
+    # CONNECTION
+    # ======================================
+
+    def connect(self) -> bool:
+
+        self.connected = True
+
+        logger.info("Simulated Misty connection established.")
+
+        report_health(
+            module_name="RobotSimulation",
+            status="HEALTHY",
+            message="Simulation is connected."
+        )
+
+        return True
+
+    def disconnect(self) -> bool:
+
+        self.stop()
+
+        self.connected = False
+
+        logger.info("Simulated Misty disconnected.")
+
+        report_health(
+            module_name="RobotSimulation",
+            status="WARNING",
+            message="Simulation is disconnected."
+        )
+
+        return True
+
+    # ======================================
+    # MOVEMENT
+    # ======================================
+
+    def move(
+        self,
+        linear_velocity: float,
+        angular_velocity: float
+    ) -> bool:
+
+        if not self.connected:
+
+            logger.warning(
+                "Movement rejected. Simulation is disconnected."
+            )
+
+            return False
+
+        # ----------------------------------
+        # INPUT TYPE VALIDATION
+        # ----------------------------------
+
+        if not isinstance(
+            linear_velocity, (int, float)
+        ) or isinstance(linear_velocity, bool):
+
+            logger.error(
+                "Linear velocity must be a numeric value."
+            )
+
+            return False
+
+        if not isinstance(
+            angular_velocity, (int, float)
+        ) or isinstance(angular_velocity, bool):
+
+            logger.error(
+                "Angular velocity must be a numeric value."
+            )
+
+            return False
+
+        # ----------------------------------
+        # FINITE VALUE VALIDATION
+        # ----------------------------------
+
+        if not math.isfinite(linear_velocity):
+
+            logger.error(
+                "Linear velocity must be finite."
+            )
+
+            return False
+
+        if not math.isfinite(angular_velocity):
+
+            logger.error(
+                "Angular velocity must be finite."
+            )
+
+            return False
+
+        # ----------------------------------
+        # MOVEMENT SAFETY LIMITS
+        # ----------------------------------
+
+        MAX_LINEAR_VELOCITY = 1.0
+        MAX_ANGULAR_VELOCITY = 1.0
+
+        if not (
+            -MAX_LINEAR_VELOCITY
+            <= linear_velocity
+            <= MAX_LINEAR_VELOCITY
+        ):
+
+            logger.error(
+                "Invalid linear velocity: %s",
+                linear_velocity
+            )
+
+            return False
+
+        if not (
+            -MAX_ANGULAR_VELOCITY
+            <= angular_velocity
+            <= MAX_ANGULAR_VELOCITY
+        ):
+
+            logger.error(
+                "Invalid angular velocity: %s",
+                angular_velocity
+            )
+
+            return False
+
+        # ----------------------------------
+        # ACCEPT MOVEMENT
+        # ----------------------------------
+
+        self.velocity = {
+            "linear": linear_velocity,
+            "angular": angular_velocity
+        }
+
+        self.moving = (
+            linear_velocity != 0.0
+            or angular_velocity != 0.0
+        )
+
+        logger.info(
+            "Simulated movement | Linear: %s | Angular: %s",
+            linear_velocity,
+            angular_velocity
+        )
+
+        return True
+
+        
+        
+    # ======================================
+    # STOP
+    # ======================================
+
+    def stop(self) -> bool:
+
+        self.velocity = {
+            "linear": 0.0,
+            "angular": 0.0
+        }
+
+        self.moving = False
+
+        logger.info("Simulated robot stopped.")
+
+        return True
+
+    # ======================================
+    # SPEECH
+    # ======================================
+
+    def speak(self, text: str) -> bool:
+
+        if not self.connected:
+
+            logger.warning(
+                "Speech rejected. Simulation is disconnected."
+            )
+
+            return False
+
+        # Keep state diagnostics free of conversation content.
+        self.current_speech = "OUTPUT_REQUESTED"
+
+        logger.info(
+            "Simulated Misty speech requested. Characters: %s",
+            len(text)
+        )
+
+        print("\n[MISTY SIMULATION] Speech output requested.")
+
+        return True
+
+    # ======================================
+    # LED
+    # ======================================
+
+    def set_led(
+        self,
+        red: int,
+        green: int,
+        blue: int
+    ) -> bool:
+
+        if not self.connected:
+
+            logger.warning(
+                "LED command rejected. Simulation is disconnected."
+            )
+
+            return False
+
+        # Validate RGB values
+        if not all(
+            0 <= value <= 255
+            for value in (red, green, blue)
+        ):
+
+            logger.error(
+                "Invalid RGB values: (%s, %s, %s)",
+                red,
+                green,
+                blue
+            )
+
+            return False
+
+        self.led_color = {
+            "red": red,
+            "green": green,
+            "blue": blue
+        }
+
+        logger.info(
+            "Simulated LED color | RGB: (%s, %s, %s)",
+            red,
+            green,
+            blue
+        )
+
+        return True
+
+    def set_expression(self, expression: str) -> bool:
+        """Track an allowlisted expression without rendering user-provided text."""
+        if not self.connected or not isinstance(expression, str):
+            return False
+        expression = expression.strip().upper()
+        if expression not in {"NEUTRAL", "HAPPY", "LOVE", "SLEEPY", "CURIOUS"}:
+            return False
+        self.expression = expression
+        logger.info("Simulated expression changed: %s", expression)
+        return True
+
+    # ======================================
+    # STATUS
+    # ======================================
+
+    def get_status(self) -> dict:
+
+        status = {
+            "robot": "Misty 2",
+            "mode": "SIMULATION",
+            "connected": self.connected,
+            "moving": self.moving,
+            "velocity": self.velocity.copy(),
+            "led_color": self.led_color.copy(),
+            "expression": self.expression,
+            "current_speech": self.current_speech
+        }
+
+        logger.info(
+            "Simulation status requested."
+        )
+
+        return status

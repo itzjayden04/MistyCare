@@ -1,0 +1,127 @@
+
+"""
+MistyCare - Central Configuration Management
+
+Loads application settings from the .env file.
+"""
+
+import os
+
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+# ==========================================
+# PROJECT ROOT
+# ==========================================
+
+BASE_DIR = Path(__file__).resolve().parent
+
+
+# ==========================================
+# LOAD ENVIRONMENT VARIABLES
+# ==========================================
+
+load_dotenv(
+    BASE_DIR / ".env"
+)
+
+
+# ==========================================
+# CONFIGURATION CLASS
+# ==========================================
+
+class Config:
+
+    # Project root, exposed for modules that resolve project-relative paths
+    # (for example database/backup_service.py).
+    BASE_DIR = BASE_DIR
+
+    # ======================================
+    # APPLICATION
+    # ======================================
+
+    APP_NAME = os.getenv(
+        "APP_NAME",
+        "MistyCare"
+    )
+
+    APP_ENV = os.getenv(
+        "APP_ENV",
+        "development"
+    )
+
+    LOG_LEVEL = os.getenv(
+        "LOG_LEVEL",
+        "INFO"
+    )
+
+
+    # ======================================
+    # ROBOT
+    # ======================================
+
+    ROBOT_MODE = os.getenv(
+        "ROBOT_MODE",
+        "SIMULATION"
+    )
+
+    MISTY_IP = os.getenv(
+        "MISTY_IP",
+        "127.0.0.1"
+    )
+
+    MISTY_PORT = int(
+        os.getenv(
+            "MISTY_PORT",
+            "80"
+        )
+    )
+
+
+    # ======================================
+    # DEEPSEEK AI
+    # ======================================
+
+    DEEPSEEK_API_KEY = os.getenv(
+        "DEEPSEEK_API_KEY",
+        ""
+    )
+
+    DEEPSEEK_MODEL = os.getenv(
+        "DEEPSEEK_MODEL",
+        "deepseek-flash"
+    )
+
+    # Protects the local backend API. Keep this value secret and never log it.
+    BACKEND_API_TOKEN = os.getenv(
+        "BACKEND_API_TOKEN",
+        ""
+    )
+
+    # Optional offline Vosk model directory; no cloud speech fallback is used.
+    SPEECH_MODEL_PATH = os.getenv("SPEECH_MODEL_PATH", "")
+
+
+    # ======================================
+    # DATABASE
+    # ======================================
+
+    DATABASE_PATH = BASE_DIR / os.getenv(
+        "DATABASE_PATH",
+        "data/mistycare.db"
+    )
+
+
+# ==========================================
+# DATABASE DIRECTORY
+# ==========================================
+
+Config.DATABASE_PATH.parent.mkdir(
+
+    parents=True,
+
+    exist_ok=True
+
+)

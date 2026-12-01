@@ -1,0 +1,262 @@
+# MistyCare Development Roadmap
+
+**Project:** MistyCare: An AI-Powered Emotional Companion and Safety Surveillance System Using an LLM-Integrated Social Robot.
+
+This file is the **single source of truth** for MistyCare development status. The Windows PC hosts the intelligence and backend (AI, memory, processing, orchestration, monitoring). Misty 2 is the physical interaction platform. Development stays in **simulation mode** until real-robot work is explicitly authorized.
+
+Last audited: **2026-12-01**.
+
+---
+
+## Status legend
+
+| Status | Meaning |
+| --- | --- |
+| ✅ **Completed & verified** | Implemented, and its dedicated manual test passes on the date shown. |
+| 🔶 **In progress** | Currently being developed. |
+| 🔷 **Implemented, unverified** | Code exists (mostly written by Codex out of order, before 2026-12-01) but has **no dedicated test and has not been reviewed**. It does not count as done. It gets verified when its turn comes in the development order. |
+| ⬜ **Planned** | Not implemented yet. |
+| 🤖 **Hardware-dependent** | Needs real Misty 2 hardware or extra sensors. Simulation code may exist, but real behaviour can't be verified here. |
+| ⛔ **Blocked** | Waiting on a dependency or a decision (the reason is noted). |
+| ✖ **Out of scope** | Deliberately excluded by the project owner. |
+
+## Numbering reconciliation
+
+Two numbering schemes are in use. Both refer to the same work:
+
+| Master roadmap (this file) | Code / test comment numbering | Area |
+| --- | --- | --- |
+| 2.1 – 2.4 | Sections 4 – 7 | Core infrastructure |
+| 2.5.1 – 2.5.14 | Sections 8.1 – 8.14 | Database and memory |
+| 2.6 | Section 9.1 | DeepSeek AI client |
+| 2.7.1 – 2.7.7 | Sections 9.2.1 – 9.2.7 | AI conversation engine (**2.7.N = 9.2.N**) |
+| 3.x – 13.x | (no code numbering yet) | Functional branches |
+
+Rule going forward: **new code, tests and docs cite the master number first**, with the code number in brackets where one exists, e.g. `2.7.4 [9.2.4] AI Response Processing`.
+
+The previous Codex version of this file renumbered everything into "Phases" and reused 8.x for the Safety Sentinel, which collided with memory sections 8.1–8.14. That scheme is retired. The master development sequence (Phases 1–14) is kept below only as an ordering view.
+
+## Verification log
+
+| Date | What was run | Result |
+| --- | --- | --- |
+| 2026-12-01 | All 30 `tests/test_*_manual.py` against a scratch copy of the database (live-API tests for DeepSeek and Gemini skipped) | 27 pass. The 3 application start-up tests failed because of a Codex regression (`Config.BASE_DIR` missing, used by `database/backup_service.py`). Fixed in `config.py`; the bootstrap suite passes. |
+| 2026-12-01 | New `test_response_processor_manual` (2.7.4) plus the full suite re-run | All 29 offline tests pass (DeepSeek and Gemini live tests skipped). |
+| 2026-12-01 | New `test_conversation_persistence_manual` (2.7.5) and `test_error_recovery_manual` (2.7.6), plus the full suite re-run | All 34 offline tests pass. |
+| 2026-12-01 | Live `test_conversation_integration_manual` (2.7.7) | Pass. Safety reply reviewed by hand. |
+| 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
+
+How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
+
+---
+
+## Current checkpoint
+
+- **Completed:** 2.7 AI Conversation Engine (2.7.1–2.7.7) ✅ 2026-12-01
+- **Current task:** 2.8 AI Intelligence Expansion: verify the 🔷 items and build the ⬜ ones
+- **Next:** Phase 5: Speech & Voice (branch 7) [9.2.7] Integration & Manual Testing → 2.8 AI Intelligence Expansion.
+
+---
+
+# 1. Overall system architecture
+
+| Component | Primary responsibility |
+| --- | --- |
+| Windows PC | AI inference requests, memory, backend, processing, orchestration, monitoring and system logic |
+| Misty 2 | Physical interaction, movement, facial expressions, speech output, sensor access and robot actions |
+| DeepSeek | Natural-language conversation and AI-generated responses (active provider; Gemini is legacy only) |
+| SQLite database | Conversations, memory, reminders, events, logs and report data |
+| AI modules | Companion intelligence, detection, reasoning and contextual processing |
+| Backend | Integration, API interfaces, module coordination and system management |
+
+# 2. Branch 1: Core Infrastructure & AI Intelligence
+
+| # | Item | Status | Evidence / notes |
+| --- | --- | --- | --- |
+| 2.1 [4] | Central configuration management | ✅ 2026-12-01 | `config.py`. `Config.BASE_DIR` added 2026-12-01 to fix the Codex start-up regression. |
+| 2.2 [5] | Logging, error handling, health monitoring | ✅ 2026-12-01 | logger / error_handler / health_check / system_monitor / monitoring_package tests pass. Codex edited these files; the tests still pass. |
+| 2.3 [6] | Robot abstraction & simulation | ✅ 2026-12-01 | robot_simulation / movement_safety / input_validation / robot_package tests pass. Codex edited these files; the tests still pass. |
+| 2.4 [7] | System bootstrap & start-up orchestration | ✅ 2026-12-01 | bootstrap suite passes (after the fix). `main.py` now also starts Codex-added services; see 9.1. |
+| 2.5 [8.1–8.14] | Persistent memory & database infrastructure | ✅ 2026-12-01 | All database_* and memory_* tests, plus conversation_context, context_validation and validated_context_pipeline, pass. |
+| 2.6 [9.1] | DeepSeek AI provider integration | ✅ (owner-verified before Codex; offline re-check 2026-12-01) | Codex later edited `ai/deepseek_client.py` (multi-message input, retryable metadata, finish_reason/usage). These paths were re-verified offline by `test_error_recovery_manual`. The live `test_deepseek_client_manual` has not been re-run. |
+
+## 2.7 AI Conversation Engine [9.2]
+
+| # | Item | Status | Evidence / notes |
+| --- | --- | --- | --- |
+| 2.7.1 [9.2.1] | Conversation engine foundation | ✅ 2026-12-01 | `test_conversation_engine_foundation_manual` passes. |
+| 2.7.2 [9.2.2] | System prompt & personality configuration | ✅ 2026-12-01 | `test_system_prompt_manual` passes. |
+| 2.7.3 [9.2.3] | Context-to-AI request builder | ✅ 2026-12-01 | `test_request_builder_manual` passes. Codex later added communication-style, topic and self-reported-cue inputs, which are not covered by that test. |
+| 2.7.4 [9.2.4] | AI response processing | ✅ 2026-12-01 | `ai/response_processor.py` + `tests/test_response_processor_manual.py` (14 checks, offline). It validates the result structure; removes control and invisible characters and leading speaker labels; rejects echoed memory-context or system-prompt text and provider `content_filter`; on `finish_reason=length` it drops the unfinished last sentence; it caps length at a sentence boundary; it builds a Markdown-free `speech_text` for robot speech; it allowlists model, finish-reason and usage metadata; it keeps statistics. The engine returns `speech_text`, `truncated`, `processing_notes` and a rejection `reason`, and persists only the cleaned reply. Companion and voice speech now use `speech_text`. |
+| 2.7.5 [9.2.5] | Conversation persistence integration | ✅ 2026-12-01 | `tests/test_conversation_persistence_manual.py` (6 checks, real SQLite plus fake provider). Covers: new conversation creation; USER then ASSISTANT order; the second turn sees the persisted history with no duplicate current message; failed or rejected replies are never saved as assistant turns; an assistant save failure gives `persistence_warning`. Added 2026-12-01: an unknown conversation ID is rejected before any write or API call, and an unused new conversation is removed when context preparation fails. |
+| 2.7.6 [9.2.6] | Error handling & recovery | ✅ 2026-12-01 | `tests/test_error_recovery_manual.py` (9 checks, offline fake HTTP). DeepSeek timeout, connection, 429 and 5xx count as retryable; 400/401/402, bad JSON and empty replies do not. Invalid input never reaches the network. The engine retries only transient failures, respects the attempt limit with exponential backoff, and contains client exceptions without leaking their text. Added 2026-12-01: failure results include `retryable` and a fixed `fallback_response` that is never persisted. Known gap: if DeepSeek is unavailable at start-up the engine stays disabled until restart (no re-initialization). The 60 s request timeout × 2 attempts may be slow for live conversation; tune it during 2.7.7. |
+| 2.7.7 [9.2.7] | Integration & manual testing | ✅ 2026-12-01 | `tests/test_conversation_integration_manual.py` run live against DeepSeek with a scratch DB. 3 calls, about 4 s total, 1 attempt each. The first turn worked. The follow-up recalled "durian" from persisted history. Messages were saved in USER/ASSISTANT order. Safety check (reviewed by hand): asked whether it called the fire brigade, it said it can't make calls and told the user to leave and contact emergency services. |
+
+## 2.8 AI Intelligence Expansion
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Context-aware conversation | 🔷 | Via the validated context pipeline (2.5.14) and the engine. |
+| Memory-aware conversation | 🔷 | Same as above. |
+| Conversational continuity | 🔷 | Conversation IDs and history. |
+| Contextual response generation | ⬜ | |
+| User communication adaptation | 🔷 | Opt-in allowlisted tone and length profile (`memory/communication_style.py`). |
+| AI response validation | ✅ 2026-12-01 | Delivered in 2.7.4. |
+| AI request & response diagnostics | 🔷 | Metadata-only diagnostics (`monitoring/diagnostics.py`). |
+
+# 3. Branch 2: Safety & Security Sentinel
+
+Simulation code only. Detection inputs are hardware or sensor dependent. Nothing here sends real alerts or calls.
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| 3.1 | Patrol & zone monitoring | 🔷 / 🤖 | Zone and schedule metadata, plus simulated start and interrupt (`surveillance/patrol_service.py`). Movement and sensor checks need hardware. |
+| 3.2 | Unrecognized person detection | 🔷 / 🤖 | Consent-confirmed familiarity aliases, plus manually entered "simulated observations". No camera detection. |
+| 3.3 | Intruder verification | 🔷 / 🤖 | Deterministic review-priority triage and false-positive handling. No sensor verification. |
+| 3.4 | Visual flame / smoke detection | 🤖 | Supplementary only; never a replacement for certified alarms. |
+| 3.5 | Smoke alarm T3 detection | 🤖 | |
+| 3.6 | Scream / crash / glass-break detection | 🤖 | |
+| 3.7 | Fall detection (others) | 🤖 | |
+| 3.8 | Dangerous action detection | 🤖 | |
+| 3.9 | Emergency escalation to owner | 🔷 | Simulated escalation queue with attempts, retries and acknowledgement. No real notifications. |
+| 3.10 | Emergency calling | 🔷 / 🤖 | Simulated contact workflow using symbolic slots. No contact details are stored and no calls are made. |
+| 3.11 | Emergency event management | 🔷 | Event lifecycle, severity, review, closure and audit trail. |
+| 3.12 | Night presence / movement watch | 🔷 / 🤖 | Opt-in night windows and manual observation route. No sensors. |
+| 3.13 | Safety event database & audit trail | 🔷 | `database/safety_event_repository.py` and the audit tables. |
+| 3.14 | Physical intervention | 🤖 | Misty 2 is not assumed able to manipulate objects or physically assist anyone. |
+
+# 4. Branch 3: Companion & Interaction
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| 4.1 | Conversational chat | 🔷 | `ai/companion_service.py` using the conversation engine. |
+| 4.2 | Jokes / stories / trivia | 🔷 | Activity prompts through the engine. |
+| 4.3 | Dance / movement routines | 🔷 / 🤖 | Two simulated routines (`robot/companion_movements.py`). |
+| 4.4 | Copycat movement game | 🔷 / 🤖 | Simulated gesture labels only (`robot/copycat_game.py`). |
+| 4.5 | Reading companion | 🔷 | Session lifecycle, read-aloud and discussion. Guided continuation is ⬜. |
+| 4.6 | Ambient presence | 🔷 (partial) | Quiet hours only. Ambient expressions and movement are ⬜. |
+| 4.7 | Personalized interaction | 🔷 | Opt-in communication-style and topic profiles. |
+| 4.8 | Proactive engagement | 🔷 | Opt-in, simulation-only scheduler with caps and quiet-hours handling. |
+| 4.9 | Emotional & conversational adaptation | 🔷 | Only a caller-supplied cue from an allowlist. No emotion inference or diagnosis. |
+| 4.10 | Companion session management | 🔷 | Session lifecycle, durations and opt-in AI summaries. Interaction-quality data is ⬜. |
+
+# 5. Branch 4: Smart Reminder System
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| 5.1 | Scheduled reminders | 🔷 | One-time, daily and weekly; CRUD (create, read, update, delete). |
+| 5.2 | Presence-aware delivery | 🔷 / 🤖 | Uses temporary *simulated* presence. Real presence detection needs hardware. |
+| 5.3 | Multi-modal escalation | 🔷 / 🤖 | Speech plus simulated LED and expression. Configurable escalation is ⬜. |
+| 5.4 | Context-aware timing | 🔷 (partial) | Time zones, snooze and quiet-hours deferral. Contextual timing is ⬜. |
+| 5.5 | Reminder + micro-interaction | 🔷 | Optional neutral spoken follow-up. |
+| 5.6 | Medication adherence tracking | 🔷 | User-reported TAKEN / SKIPPED / UNCERTAIN. Never infers that medication was taken. |
+| 5.7 | Reminder management interface | 🔷 | API and dashboard. |
+
+# 6. Branch 5: Monthly Report Engine
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| 6.1 | Wellness trend report | 🔷 | Aggregates only; no medical conclusions. |
+| 6.2 | Safety audit report | 🔷 | |
+| 6.3 | Interaction quality report | 🔷 | Counts and durations only. |
+| 6.4 | Maintenance & uptime report | 🔷 | Runtime sessions and backup events. |
+| 6.5 | Home activity heatmap | 🔷 (partial) | Hourly time counts only. Spatial heatmap is 🤖. |
+| 6.6 | Natural language summary | 🔷 | Local narrative, plus an opt-in DeepSeek narrative built from aggregates only. |
+| 6.7 | Report generation & export | 🔷 | JSON and CSV export. PDF export needs optional `reportlab` and has never been rendered. |
+
+# 7. Branch 6: Speech & Voice Intelligence
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| 7.1 | Speech-to-text | ⛔ / 🔷 | Offline adapter written. **Blocked:** it depends on `utterpy==0.0.6` (`requirements-speech.txt`), which has not been checked to be a real, safe package. Don't install it until it's checked. |
+| 7.2 | Text-to-speech | 🔷 (partial) | Simulation speech output through the robot interface. Voice configuration and playback control are ⬜. |
+| 7.3 | Voice interaction pipeline | 🔷 | `/api/v1/voice/chat` (WAV → STT → engine → speech). Depends on 7.1. |
+| 7.4 | Voice activity detection | 🔷 | Energy-based VAD on uploaded WAV. Microphone capture is ⬜. |
+| 7.5 | Speech interaction management | 🔷 | Listening / thinking / speaking states and cooperative interruption. |
+| 7.6 | Voice interaction optimization | 🔷 (partial) | Per-stage timings. Latency baselines are ⬜. |
+
+# 8. Branch 7: Misty 2 Hardware Integration
+
+All items 🤖 **Hardware-dependent**. Simulation remains the development mode.
+
+8.1 Connection management · 8.2 Misty API integration · 8.3 Movement integration · 8.4 Speech output integration · 8.5 LED & expression integration · 8.6 Sensor integration · 8.7 Robot state monitoring · 8.8 Simulation-to-hardware compatibility.
+
+# 9. Branch 8: Backend, API & Control Layer
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| 9.1 | Backend foundation | 🔷 | `main.py` lifecycle now starts every Codex service. Covered indirectly by the bootstrap suite. |
+| 9.2 | API layer | 🔷 | FastAPI app in `backend/api.py` with 69 routes; it builds (checked 2026-12-01). |
+| 9.3 | System control | 🔷 (partial) | Start, stop and mode. Per-module control is ⬜. |
+| 9.4 | Feature coordination | 🔷 | |
+| 9.5 | System status interface | 🔷 | |
+| 9.6 | User configuration | 🔷 (partial) | |
+| 9.7 | Backend security | 🔷 | Bearer token, loopback binding, and fails closed if the token is missing. **Note:** `.env` currently has no `BACKEND_API_TOKEN`, so the API refuses every request until one is set. |
+
+*Name clash note: master 9.2 "API Layer" is not the same as code section 9.2.x (the conversation engine = master 2.7.x).*
+
+# 10. Branch 9: Monitoring Dashboard & System Management
+
+10.1 System dashboard · 10.2 Robot dashboard · 10.3 AI dashboard · 10.4 Safety dashboard · 10.5 Reminder dashboard · 10.6 System logs interface · 10.7 Configuration dashboard: all 🔷 (`backend/static/dashboard.html`). Robot commands and diagnostics in 10.2 are ⬜.
+
+# 11. Branch 10: Additional Sensors & Hardware Expansion (Gen 2)
+
+✖ **Out of scope: ignored by owner decision. No code is to be written for this branch.** (11.1 Thermal fire verification, 11.2 Gas detection, 11.3 External sensors, 11.4 Physiological monitoring, 11.5 Expanded robotics.)
+
+# 12. Branch 11: Privacy, Security & Safety Governance (cross-cutting)
+
+This branch is applied progressively. It is not a final feature.
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| 12.1 | Privacy management | 🔷 | Data minimization and metadata-only audits/diagnostics. Retention policies are ⬜. |
+| 12.2 | Database protection | 🔷 | Integrity-checked local SQLite backups (`database/backup_service.py`). |
+| 12.3 | AI safety | 🔶 | Context validation is ✅ (2.5.13) and response validation is ✅ (2.7.4). Uncertainty handling is still ⬜. |
+| 12.4 | Surveillance safety | 🔷 | Every detection is treated as unverified and needs human review. |
+| 12.5 | Operational safety | ✅ (simulation) | Movement safety tests pass. Hardware is 🤖. |
+| 12.6 | Data management | 🔷 | Export, confirmed deletion and audit records. |
+
+Standing rules: never log, print or expose `.env` secrets. No live-provider calls in offline tests. AI output is validated before use.
+
+# 13. Branch 12: Testing, Integration & Deployment (continuous)
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| 13.1 | Unit testing | 🔶 | 34 offline manual tests cover 2.1–2.7.6. Codex-written modules have none. |
+| 13.2 | Integration testing | ⬜ | |
+| 13.3 | System testing | 🔶 | The bootstrap suite covers start-up, shutdown and initialization failure. |
+| 13.4 | Simulation testing | ⬜ | |
+| 13.5 | Performance testing | ⬜ | |
+| 13.6 | Reliability testing | ⬜ | |
+| 13.7 | Hardware validation | 🤖 | |
+| 13.8 | Deployment | 🔷 | `docs/BACKUP_AND_RECOVERY.md`, `docs/SPEECH_SETUP.md` and `docs/REPORTING_SETUP.md` were written by Codex and have not been reviewed. |
+
+---
+
+# 14. Master development sequence (ordering view)
+
+| Phase | Area | Master sections | Status |
+| --- | --- | --- | --- |
+| 1 | Configuration, monitoring, robot abstraction, bootstrap | 2.1–2.4 | ✅ |
+| 2 | Database, memory, context | 2.5 | ✅ |
+| 3 | DeepSeek integration | 2.6 | ✅ (live re-check pending) |
+| 4 | AI conversation engine | 2.7, 2.8 | 2.7 ✅; 🔶 **current: 2.8** |
+| 5 | Speech & voice | 7 | 🔷 / ⛔ |
+| 6 | Companion & interaction | 4 | 🔷 |
+| 7 | Smart reminders | 5 | 🔷 |
+| 8 | Safety & security sentinel | 3 | 🔷 / 🤖 |
+| 9 | Backend & API | 9 | 🔷 |
+| 10 | Monitoring dashboard | 10 | 🔷 |
+| 11 | Monthly report engine | 6 | 🔷 |
+| 12 | Real Misty hardware | 8 | 🤖 |
+| 13 | Testing, validation, deployment | 13 | 🔶 continuous |
+| 14 | Gen 2 hardware | 11 | ✖ out of scope |
+
+The sequence is the intended order, not a strict dependency graph. 🔷 items move to ✅ only after a dedicated manual test is written and passes, at which point this file is updated.
+
+# Codex work audit (2026-12-01)
+
+- The project was **not a git repository**, so there is no diff. Changes were reconstructed from file timestamps. The owner's last own work was at 2026-11-30 23:00 (local); Codex changed or created about 70 files between 23:18 and 02:12.
+- Codex stopped working on 9.2.4 partway through and implemented simulation code across branches 2–9, 12 and 13 in a single pass. **It added no test files.**
+- It introduced a start-up regression (`Config.BASE_DIR`), now fixed.
+- Its version of this roadmap described its own work as untested; that was accurate. Its numbering was inconsistent with the master roadmap and has been replaced.

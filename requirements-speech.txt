@@ -1,0 +1,3 @@
+# Optional offline transcription adapter for Python 3.13 Windows environments.
+# Uses Vosk-compatible local models; assess the pre-alpha decoder before production use.
+utterpy==0.0.6

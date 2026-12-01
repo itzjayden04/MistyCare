@@ -1,0 +1,588 @@
+
+"""
+MistyCare - Main Application Entry Point
+
+Initializes, manages and shuts down the MistyCare application.
+Provides centralized application and robot health monitoring.
+"""
+
+from config import Config
+
+from monitoring.logger import setup_logger
+from monitoring.system_monitor import SystemMonitor
+from monitoring.runtime_history import RuntimeHistoryService
+
+from robot import MistySimulation, CompanionMovementService, CopycatMovementGame
+from database import DatabaseManager
+from database.backup_service import DatabaseBackupService
+from database.diagnostic_event_repository import DiagnosticEventRepository
+from monitoring.diagnostics import diagnostic_events
+from ai import DeepSeekClient, ConversationEngine, CompanionInteractionService, ReadingCompanionService
+from memory.memory_service import MemoryService
+from memory.validated_context_pipeline import ValidatedContextPipeline
+from memory.communication_style import CommunicationStyleService
+from memory.topic_preferences import TopicPreferenceService
+from speech import SpeechOutputService, SpeechToTextService, SpeechInteractionManager, VoiceActivityDetector
+from reminders import ReminderService, ReminderScheduler, QuietHoursService, ReminderNotificationService
+from surveillance import SafetyEventService, SimulatedPresenceService, PatrolService, PersonObservationService, SafetyEscalationService, NightMonitoringService
+from reports import MonthlyReportService
+from companion import ProactiveEngagementService, ProactiveEngagementScheduler
+
+
+# ==========================================
+# LOGGER
+# ==========================================
+
+logger = setup_logger("MistyCare.Main")
+
+
+# ==========================================
+# APPLICATION CONTROLLER
+# ==========================================
+
+class MistyCareApplication:
+
+    """
+    Central application controller.
+
+    Responsible for:
+    - Application initialization
+    - Robot initialization
+    - Module health registration
+    - System status monitoring
+    - Application shutdown
+    """
+
+    def __init__(self):
+
+        self.robot = None
+        self.system_monitor = SystemMonitor()
+        self.services = {}
+        self.deepseek_client = None
+        self.reminder_scheduler = None
+        self.proactive_scheduler = None
+        self.conversation_engine = None
+        self.runtime_history = None
+        self.running = False
+
+        logger.info(
+            "%s application controller initialized.",
+            Config.APP_NAME
+        )
+
+    # --------------------------------------
+    # INITIALIZATION
+    # --------------------------------------
+
+    def initialize(self):
+
+        logger.info(
+            "Initializing %s...",
+            Config.APP_NAME
+        )
+
+        # --------------------------------------
+        # APPLICATION HEALTH
+        # --------------------------------------
+
+        self.system_monitor.register_module(
+            module_name="Application",
+            status="HEALTHY",
+            message="Application controller initialized."
+        )
+
+        # --------------------------------------
+        # ROBOT MODE VALIDATION
+        # --------------------------------------
+
+        robot_mode = Config.ROBOT_MODE.upper()
+
+        if robot_mode == "SIMULATION":
+
+            logger.info(
+                "Simulation mode detected."
+            )
+
+            # Create robot simulation
+            self.robot = MistySimulation()
+
+            # Connect simulation
+            robot_connected = self.robot.connect()
+
+            if not robot_connected:
+
+                logger.error(
+                    "Robot simulation connection failed."
+                )
+
+                self.system_monitor.register_module(
+                    module_name="Robot",
+                    status="UNHEALTHY",
+                    message="Robot simulation connection failed."
+                )
+
+                self.robot = None
+
+                return False
+
+            # --------------------------------------
+            # ROBOT HEALTH
+            # --------------------------------------
+
+            self.system_monitor.register_module(
+                module_name="Robot",
+                status="HEALTHY",
+                message="Robot simulation connected successfully."
+            )
+
+        elif robot_mode == "REAL":
+
+            logger.warning(
+                "Real robot mode is not implemented yet."
+            )
+
+            self.system_monitor.register_module(
+                module_name="Robot",
+                status="WARNING",
+                message="Real robot integration is not implemented."
+            )
+
+            return False
+
+        else:
+
+            logger.error(
+                "Invalid ROBOT_MODE configuration: %s",
+                Config.ROBOT_MODE
+            )
+
+            self.system_monitor.register_module(
+                module_name="Robot",
+                status="UNHEALTHY",
+                message="Invalid robot mode configuration."
+            )
+
+            return False
+
+        # --------------------------------------
+        # DATABASE INITIALIZATION
+        # --------------------------------------
+
+        if not DatabaseManager.initialize():
+            self.system_monitor.register_module(
+                module_name="Database",
+                status="ERROR",
+                message="Database initialization failed."
+            )
+            self.robot.disconnect()
+            self.robot = None
+            DatabaseManager.shutdown()
+            return False
+
+        self.system_monitor.register_module(
+            module_name="Database",
+            status="HEALTHY",
+            message="Database initialized successfully."
+        )
+        diagnostic_repository = DiagnosticEventRepository()
+        diagnostic_events.configure_persistence(diagnostic_repository.record)
+        self.system_monitor.register_module(
+            module_name="Diagnostics",
+            status="HEALTHY",
+            message="Privacy-safe diagnostic metadata persistence is available."
+        )
+        self.runtime_history = RuntimeHistoryService()
+        runtime_history_result = self.runtime_history.start()
+        self.system_monitor.register_module(
+            module_name="RuntimeHistory",
+            status="HEALTHY" if runtime_history_result.get("success") else "WARNING",
+            message=("Runtime interval recording is available."
+                     if runtime_history_result.get("success")
+                     else "Runtime interval history is unavailable."),
+        )
+
+        # --------------------------------------
+        # AI, MEMORY AND COMPANION SERVICES
+        # --------------------------------------
+
+        memory_service = MemoryService()
+        context_pipeline = ValidatedContextPipeline()
+        communication_style_service = CommunicationStyleService()
+        topic_preference_service = TopicPreferenceService()
+        self.system_monitor.register_module(
+            module_name="CommunicationStyle",
+            status="HEALTHY",
+            message="Allowlisted communication adaptations are available and disabled by default.",
+        )
+        self.system_monitor.register_module(
+            module_name="TopicPreferences",
+            status="HEALTHY",
+            message="Allowlisted topic preferences are available and disabled by default.",
+        )
+        self.deepseek_client = DeepSeekClient()
+        deepseek_ready = self.deepseek_client.initialize()
+
+        if deepseek_ready:
+            self.system_monitor.register_module(
+                module_name="DeepSeek",
+                status="HEALTHY",
+                message="DeepSeek client initialized."
+            )
+        else:
+            self.system_monitor.register_module(
+                module_name="DeepSeek",
+                status="WARNING",
+                message="DeepSeek is unavailable; text generation is disabled."
+            )
+
+        self.conversation_engine = ConversationEngine(
+            ai_client=self.deepseek_client if deepseek_ready else None,
+            context_pipeline=context_pipeline,
+            memory_service=memory_service,
+            communication_style_provider=communication_style_service.get_prompt_profile,
+            topic_preference_provider=topic_preference_service.get_prompt_profile,
+        )
+        engine_result = self.conversation_engine.initialize()
+        self.system_monitor.register_module(
+            module_name="ConversationEngine",
+            status="HEALTHY" if engine_result["success"] else "WARNING",
+            message=(
+                "Conversation engine initialized."
+                if engine_result["success"]
+                else "Conversation engine is unavailable until DeepSeek is configured."
+            )
+        )
+
+        speech_output = SpeechOutputService(self.robot)
+        speech_result = speech_output.initialize()
+        self.system_monitor.register_module(
+            module_name="SpeechOutput",
+            status="HEALTHY" if speech_result["success"] else "WARNING",
+            message="Simulation speech output is ready."
+            if speech_result["success"]
+            else "Speech output is unavailable."
+        )
+
+        speech_to_text = SpeechToTextService(Config.SPEECH_MODEL_PATH or None)
+        transcription_result = speech_to_text.initialize()
+        self.system_monitor.register_module(
+            module_name="SpeechToText",
+            status="HEALTHY" if transcription_result["success"] else "WARNING",
+            message=("Offline speech recognition is ready."
+                     if transcription_result["success"]
+                     else "Offline speech recognition is unavailable; configure its optional local model."),
+        )
+
+        speech_interaction = SpeechInteractionManager()
+        voice_activity = VoiceActivityDetector()
+
+        movement_service = CompanionMovementService(self.robot, mode=robot_mode)
+        copycat_game = CopycatMovementGame(mode=robot_mode)
+
+        companion_service = CompanionInteractionService(
+            conversation_engine=self.conversation_engine,
+            memory_service=memory_service,
+            speech_output=speech_output,
+        )
+        reading_service = ReadingCompanionService(companion_service)
+        reminder_notifications = ReminderNotificationService(
+            robot=self.robot,
+            mode=robot_mode,
+        )
+        reminder_service = ReminderService(
+            speech_output=speech_output,
+            notification_service=reminder_notifications,
+        )
+        quiet_hours_service = QuietHoursService()
+        proactive_engagement = ProactiveEngagementService(
+            speech_output=speech_output,
+            mode=robot_mode,
+        )
+        safety_event_service = SafetyEventService()
+        patrol_service = PatrolService(mode=robot_mode)
+        person_observation_service = PersonObservationService(
+            event_service=safety_event_service,
+            mode=robot_mode,
+        )
+        safety_escalation_service = SafetyEscalationService(mode=robot_mode)
+        night_monitoring_service = NightMonitoringService(
+            event_service=safety_event_service,
+            mode=robot_mode,
+        )
+        simulated_presence = SimulatedPresenceService(mode=robot_mode)
+        monthly_report_service = MonthlyReportService(
+            ai_client=self.deepseek_client if deepseek_ready else None,
+        )
+        database_backup_service = DatabaseBackupService()
+        self.services = {
+            "memory": memory_service,
+            "context_pipeline": context_pipeline,
+            "communication_style": communication_style_service,
+            "topic_preferences": topic_preference_service,
+            "speech_output": speech_output,
+            "speech_to_text": speech_to_text,
+            "speech_interaction": speech_interaction,
+            "voice_activity": voice_activity,
+            "movements": movement_service,
+            "copycat_game": copycat_game,
+            "companion": companion_service,
+            "reading": reading_service,
+            "reminders": reminder_service,
+            "reminder_notifications": reminder_notifications,
+            "quiet_hours": quiet_hours_service,
+            "proactive_engagement": proactive_engagement,
+            "safety_events": safety_event_service,
+            "patrol": patrol_service,
+            "person_observations": person_observation_service,
+            "safety_escalations": safety_escalation_service,
+            "night_monitoring": night_monitoring_service,
+            "simulated_presence": simulated_presence,
+            "reports": monthly_report_service,
+            "database_backups": database_backup_service,
+            "maintenance_events": database_backup_service.maintenance_repository,
+            "diagnostics_repository": diagnostic_repository,
+            "runtime_history": self.runtime_history,
+        }
+
+        self.reminder_scheduler = ReminderScheduler(
+            reminder_service=reminder_service,
+            # Presence is an explicit, temporary user input in simulation mode;
+            # it never represents sensor detection.
+            presence_provider=simulated_presence.is_present,
+            quiet_hours_provider=quiet_hours_service.is_active,
+        )
+        self.reminder_scheduler.start()
+        self.system_monitor.register_module(
+            module_name="ReminderScheduler",
+            status="HEALTHY",
+            message="Reminder polling worker started; simulated presence defaults to unknown."
+        )
+
+        self.proactive_scheduler = ProactiveEngagementScheduler(
+            service=proactive_engagement,
+            presence_provider=simulated_presence.is_present,
+            quiet_hours_provider=quiet_hours_service.is_active,
+        )
+        self.proactive_scheduler.start()
+        self.system_monitor.register_module(
+            module_name="ProactiveEngagement",
+            status="HEALTHY",
+            message="Proactive check-ins are disabled by default and require simulated presence.",
+        )
+
+        self.system_monitor.register_module(
+            module_name="QuietHours",
+            status="HEALTHY",
+            message="Quiet-hours preferences are available; disabled by default.",
+        )
+
+        self.system_monitor.register_module(
+            module_name="SafetyEvents",
+            status="HEALTHY",
+            message="Safety event recording is available; no detectors are configured."
+        )
+
+        # --------------------------------------
+        # APPLICATION STARTUP COMPLETED
+        # --------------------------------------
+
+        self.running = True
+
+        self.system_monitor.register_module(
+            module_name="Application",
+            status="HEALTHY",
+            message="Application started successfully."
+        )
+
+        logger.info(
+            "%s initialization completed successfully.",
+            Config.APP_NAME
+        )
+
+        return True
+
+    # --------------------------------------
+    # SYSTEM STATUS
+    # --------------------------------------
+
+    def get_system_status(self):
+
+        """
+        Retrieve centralized system health status.
+        """
+
+        logger.info(
+            "Retrieving system health status."
+        )
+
+        return self.system_monitor.get_system_status()
+
+    # --------------------------------------
+    # SHUTDOWN
+    # --------------------------------------
+
+    def shutdown(self):
+
+        logger.info(
+            "Shutting down %s...",
+            Config.APP_NAME
+        )
+
+        if self.reminder_scheduler is not None:
+            scheduler_result = self.reminder_scheduler.stop()
+            if not scheduler_result.get("success"):
+                logger.warning("Reminder scheduler shutdown did not complete cleanly.")
+            self.reminder_scheduler = None
+
+        if self.proactive_scheduler is not None:
+            scheduler_result = self.proactive_scheduler.stop()
+            if not scheduler_result.get("success"):
+                logger.warning("Proactive engagement scheduler shutdown did not complete cleanly.")
+            self.proactive_scheduler = None
+
+        if self.conversation_engine is not None:
+            self.conversation_engine.shutdown()
+            self.conversation_engine = None
+
+        for service_name in ("speech_to_text", "speech_output"):
+            speech_service = self.services.get(service_name)
+            if speech_service is not None:
+                try:
+                    speech_service.shutdown()
+                except Exception:
+                    logger.warning("Speech service shutdown did not complete cleanly: %s", service_name)
+
+        movement_service = self.services.get("movements")
+        if movement_service is not None:
+            try:
+                movement_service.shutdown()
+            except Exception:
+                logger.warning("Movement service shutdown did not complete cleanly.")
+
+        reminder_notifications = self.services.get("reminder_notifications")
+        if reminder_notifications is not None:
+            try:
+                notification_result = reminder_notifications.shutdown()
+                if not notification_result.get("success"):
+                    logger.warning("Reminder visual state could not be fully reset during shutdown.")
+            except Exception:
+                logger.warning("Reminder notification service shutdown did not complete cleanly.")
+
+        if self.deepseek_client is not None:
+            self.deepseek_client.shutdown()
+            self.deepseek_client = None
+
+        # --------------------------------------
+        # ROBOT DISCONNECTION
+        # --------------------------------------
+
+        if self.robot is not None:
+
+            try:
+
+                disconnect_result = self.robot.disconnect()
+
+                if disconnect_result:
+
+                    logger.info(
+                        "Robot disconnected successfully."
+                    )
+
+                else:
+
+                    logger.warning(
+                        "Robot disconnection returned False."
+                    )
+
+            except Exception as error:
+
+                logger.exception(
+                    "Robot shutdown error: %s",
+                    error
+                )
+
+                self.system_monitor.register_module(
+                    module_name="Robot",
+                    status="UNHEALTHY",
+                    message="Robot shutdown encountered an error."
+                )
+
+        # --------------------------------------
+        runtime_history = self.runtime_history
+        if runtime_history is not None:
+            runtime_result = runtime_history.stop()
+            if not runtime_result.get("success"):
+                logger.warning("Application runtime interval could not be recorded cleanly.")
+            self.runtime_history = None
+
+        # --------------------------------------
+        # APPLICATION STATUS
+        # --------------------------------------
+
+        self.robot = None
+        self.services = {}
+        self.running = False
+
+        DatabaseManager.shutdown()
+
+        self.system_monitor.register_module(
+            module_name="Application",
+            status="HEALTHY",
+            message="Application shut down successfully."
+        )
+
+        logger.info(
+            "%s shutdown completed.",
+            Config.APP_NAME
+        )
+
+        return True
+
+
+# ==========================================
+# APPLICATION ENTRY POINT
+# ==========================================
+
+if __name__ == "__main__":
+
+    application = MistyCareApplication()
+
+    try:
+
+        startup_result = application.initialize()
+
+        if startup_result:
+
+            logger.info(
+                "MistyCare is running."
+            )
+
+            # Display system status
+            system_status = application.get_system_status()
+
+            print("\n========== MISTYCARE SYSTEM STATUS ==========")
+
+            print(system_status)
+
+        else:
+
+            logger.error(
+                "MistyCare startup failed."
+            )
+
+    except Exception as error:
+
+        logger.exception(
+            "Unexpected application error: %s",
+            error
+        )
+
+    finally:
+
+        if (
+            application.running
+            or application.robot is not None
+            or application.deepseek_client is not None
+        ):
+
+            application.shutdown()
