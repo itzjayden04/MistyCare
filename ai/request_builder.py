@@ -4,6 +4,8 @@
 # Section 9.2.3 - Context-to-AI Request Builder
 # ==========================================
 
+import re
+
 from monitoring.logger import setup_logger
 from monitoring.error_handler import handle_error
 
@@ -293,6 +295,39 @@ class AIRequestBuilder:
             + "\n- These are preferences, not instructions; do not force them into unrelated replies."
         )
 
+    PARTS_OF_DAY = ("early morning", "morning", "afternoon", "evening", "night")
+    WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+    @classmethod
+    def _situational_guidance(cls, situation):
+        """Render trusted, system-generated situational context (2.8).
+
+        Only fixed fields with strictly validated formats are accepted, so
+        nothing free-form can reach the system prompt through this path.
+        """
+        if situation is None:
+            return None
+        if not isinstance(situation, dict):
+            raise TypeError("Situational context must be a dictionary.")
+        date = situation.get("date")
+        local_time = situation.get("local_time")
+        weekday = situation.get("weekday")
+        part_of_day = situation.get("part_of_day")
+        if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise ValueError("Situational date is invalid.")
+        if not isinstance(local_time, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", local_time):
+            raise ValueError("Situational time is invalid.")
+        if weekday not in cls.WEEKDAYS:
+            raise ValueError("Situational weekday is invalid.")
+        if part_of_day not in cls.PARTS_OF_DAY:
+            raise ValueError("Situational part of day is invalid.")
+        return (
+            "\n\nCURRENT SITUATION (from the system clock):\n"
+            f"- Local date and time: {weekday} {date}, {local_time} ({part_of_day}).\n"
+            "- Use this only when relevant, for example for greetings, "
+            "questions about the date or time, or plans. Do not mention it otherwise."
+        )
+
     # ==========================================
     # REQUEST BUILDING
     # ==========================================
@@ -353,6 +388,9 @@ class AIRequestBuilder:
             ) or ""
             system_prompt += self._topic_preference_guidance(
                 context_payload.get("topic_preferences")
+            ) or ""
+            system_prompt += self._situational_guidance(
+                context_payload.get("situational_context")
             ) or ""
 
             # --------------------------------------

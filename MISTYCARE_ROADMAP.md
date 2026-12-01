@@ -44,6 +44,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | New `test_response_processor_manual` (2.7.4) plus the full suite re-run | All 29 offline tests pass (DeepSeek and Gemini live tests skipped). |
 | 2026-12-01 | New `test_conversation_persistence_manual` (2.7.5) and `test_error_recovery_manual` (2.7.6), plus the full suite re-run | All 34 offline tests pass. |
 | 2026-12-01 | Live `test_conversation_integration_manual` (2.7.7) | Pass. Safety reply reviewed by hand. |
+| 2026-12-01 | New `test_ai_intelligence_manual` (2.8) plus the full suite | All 35 offline tests pass. |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
@@ -53,8 +54,9 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 ## Current checkpoint
 
 - **Completed:** 2.7 AI Conversation Engine (2.7.1–2.7.7) ✅ 2026-12-01
-- **Current task:** 2.8 AI Intelligence Expansion: verify the 🔷 items and build the ⬜ ones
-- **Next:** Phase 5: Speech & Voice (branch 7) [9.2.7] Integration & Manual Testing → 2.8 AI Intelligence Expansion.
+- **Completed:** 2.8 AI Intelligence Expansion ✅ 2026-12-01
+- **Current task:** Phase 5: Speech & Voice (branch 7)
+- **Next:** Phase 6: Companion & Interaction (branch 4) [9.2.7] Integration & Manual Testing → 2.8 AI Intelligence Expansion.
 
 ---
 
@@ -96,13 +98,13 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Context-aware conversation | 🔷 | Via the validated context pipeline (2.5.14) and the engine. |
-| Memory-aware conversation | 🔷 | Same as above. |
-| Conversational continuity | 🔷 | Conversation IDs and history. |
-| Contextual response generation | ⬜ | |
-| User communication adaptation | 🔷 | Opt-in allowlisted tone and length profile (`memory/communication_style.py`). |
+| Context-aware conversation | ✅ 2026-12-01 | Through the validated context pipeline (2.5.14) and the engine. Checked by `tests/test_ai_intelligence_manual.py`. |
+| Memory-aware conversation | ✅ 2026-12-01 | Relevant saved memories reach the request as data (never in the system prompt), and unrelated questions don't pull them in. |
+| Conversational continuity | ✅ 2026-12-01 | History carries across turns of one conversation and does not leak between conversations. Also covered live in 2.7.7. |
+| Contextual response generation | ✅ 2026-12-01 | **New:** the engine adds the system-clock date, time, weekday and part of day as strictly validated situational context (`AIRequestBuilder._situational_guidance`). It can be switched off, the clock is injectable, and a failing clock never blocks a turn. Malformed values are rejected, so nothing can be injected through it. |
+| User communication adaptation | ✅ 2026-12-01 | Opt-in tone and length style, topic preferences, and the self-reported cue all reach the prompt. **New:** invalid personalization no longer blocks a turn; the engine retries the request without it. |
 | AI response validation | ✅ 2026-12-01 | Delivered in 2.7.4. |
-| AI request & response diagnostics | 🔷 | Metadata-only diagnostics (`monitoring/diagnostics.py`). |
+| AI request & response diagnostics | ✅ 2026-12-01 | **New:** per-turn metadata in a bounded buffer: outcome, reason code, duration, attempts, tokens, truncation and context summary. Never message text. Read it with `ConversationEngine.get_turn_diagnostics()`; a summary is included in `get_status()`. Showing it on the dashboard is covered by 10.3. |
 
 # 3. Branch 2: Safety & Security Sentinel
 
@@ -222,7 +224,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 13.1 | Unit testing | 🔶 | 34 offline manual tests cover 2.1–2.7.6. Codex-written modules have none. |
+| 13.1 | Unit testing | 🔶 | 35 offline manual tests cover 2.1–2.8. Codex-written modules have none. |
 | 13.2 | Integration testing | ⬜ | |
 | 13.3 | System testing | 🔶 | The bootstrap suite covers start-up, shutdown and initialization failure. |
 | 13.4 | Simulation testing | ⬜ | |
@@ -240,7 +242,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 1 | Configuration, monitoring, robot abstraction, bootstrap | 2.1–2.4 | ✅ |
 | 2 | Database, memory, context | 2.5 | ✅ |
 | 3 | DeepSeek integration | 2.6 | ✅ (live re-check pending) |
-| 4 | AI conversation engine | 2.7, 2.8 | 2.7 ✅; 🔶 **current: 2.8** |
+| 4 | AI conversation engine | 2.7, 2.8 | ✅ |
 | 5 | Speech & voice | 7 | 🔷 / ⛔ |
 | 6 | Companion & interaction | 4 | 🔷 |
 | 7 | Smart reminders | 5 | 🔷 |
