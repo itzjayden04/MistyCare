@@ -51,10 +51,11 @@ def main():
                 raise SystemExit("Movement needs --i-am-watching. Clear the area around Misty first.")
             print(f"  speed cap {robot.max_speed_percent}% ; each command auto-stops on Misty after 1.5 s")
             for label, angular in (("turn left", 0.5), ("turn right", -0.5)):
+                print(f"  watch Misty: {label} in 3 seconds...")
+                time.sleep(3)
                 results.append(step(label, robot.move(0.0, angular)))
-                time.sleep(0.8)
+                time.sleep(1.4)  # long enough to see; Misty auto-stops at 1.5 s
                 results.append(step("stop", robot.stop()))
-                time.sleep(0.5)
         elif stage != "read":
             raise SystemExit("Stage must be read, visual, speech or move.")
     finally:
