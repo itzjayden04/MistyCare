@@ -34,6 +34,10 @@ load_dotenv(
 )
 if _caller_database_path is not None:
     os.environ["DATABASE_PATH"] = _caller_database_path
+# Automated tests must never drive the real robot, whatever .env says
+# (set by tests/__init__.py).
+if os.environ.get("MISTYCARE_FORCE_SIMULATION") == "1":
+    os.environ["ROBOT_MODE"] = "SIMULATION"
 
 
 # ==========================================
