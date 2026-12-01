@@ -160,6 +160,32 @@ class PreferenceRequest(APIRequest):
     preference: str = Field(min_length=1, max_length=2000)
 
 
+class DetectionRequest(APIRequest):
+    detection_type: Literal["VISUAL_SMOKE", "VISUAL_FLAME", "SMOKE_ALARM", "SCREAM", "CRASH", "GLASS_BREAK",
+                            "FALL_SUSPECTED", "DANGEROUS_ACTION", "UNRECOGNIZED_PERSON", "NIGHT_MOVEMENT"]
+    confidence: float = Field(ge=0, le=1)
+    source: str = Field(default="SIMULATED_DETECTOR", pattern=r"^[A-Za-z0-9_.:-]{1,100}$")
+    zone: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,100}$")
+
+
+class SmokeAlarmAudioRequest(APIRequest):
+    audio_wav_base64: str = Field(min_length=1, max_length=5_333_336)
+    zone: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,100}$")
+
+
+class PoseFrame(APIRequest):
+    t: float = Field(ge=0, le=86400)
+    torso_y: float = Field(ge=0, le=1)
+    torso_angle: float = Field(ge=0, le=180)
+    confidence: float = Field(ge=0, le=1)
+
+
+class FallFramesRequest(APIRequest):
+    frames: list[PoseFrame] = Field(min_length=1, max_length=600)
+    source: str = Field(default="SIMULATED_POSE_INPUT", pattern=r"^[A-Za-z0-9_.:-]{1,100}$")
+    zone: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,100}$")
+
+
 class SafetyObservationRequest(APIRequest):
     event_type: str = Field(min_length=1, max_length=80)
     severity: Literal["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
@@ -900,6 +926,41 @@ def create_app(runtime=None, api_token=None):
         result = _service_result(_component(request, "safety_events").record_observation(**payload.model_dump()))
         result["emergency_confirmed"] = False
         return result
+
+    @app.get("/api/v1/safety/detections/status", dependencies=[Depends(require_access_token)])
+    def get_detection_status(request: Request):
+        return _component(request, "detection_pipeline").get_status()
+
+    @app.post("/api/v1/safety/detections", dependencies=[Depends(require_access_token)])
+    def ingest_detection(payload: DetectionRequest, request: Request):
+        """Detector output (or simulated detector input) -> policy -> reviewed event."""
+        return _service_result(_component(request, "detection_pipeline").ingest(
+            payload.detection_type, payload.confidence, payload.source, zone=payload.zone,
+        ))
+
+    @app.post("/api/v1/safety/detect/smoke-alarm", dependencies=[Depends(require_access_token)])
+    def detect_smoke_alarm(payload: SmokeAlarmAudioRequest, request: Request):
+        try:
+            audio = base64.b64decode(payload.audio_wav_base64, validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="audio_wav_base64 must be valid base64 WAV audio.")
+        analysis = _service_result(_component(request, "smoke_alarm_detector").analyze_wav(audio))
+        decision = None
+        if analysis.get("detected"):
+            decision = _component(request, "detection_pipeline").ingest(
+                "SMOKE_ALARM", analysis["confidence"], "T3_AUDIO_DETECTOR", zone=payload.zone)
+        return {"success": True, "analysis": analysis, "decision": decision}
+
+    @app.post("/api/v1/safety/detect/fall", dependencies=[Depends(require_access_token)])
+    def detect_fall(payload: FallFramesRequest, request: Request):
+        frames = [frame.model_dump() for frame in payload.frames]
+        analysis = _service_result(_component(request, "fall_detector").classify(frames))
+        decision = None
+        if analysis.get("fall_suspected"):
+            decision = _component(request, "detection_pipeline").ingest(
+                "FALL_SUSPECTED", analysis["confidence"], payload.source, zone=payload.zone)
+        return {"success": True, "analysis": analysis, "decision": decision}
 
     @app.get("/api/v1/safety/familiar-people", dependencies=[Depends(require_access_token)])
     def list_familiar_people(request: Request):

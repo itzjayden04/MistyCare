@@ -48,6 +48,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | New `test_speech_voice_manual` (7.1–7.6) plus the full suite | All 36 offline tests pass. |
 | 2026-12-01 | New `test_companion_manual` (4.1–4.10) plus the full suite | All 37 offline tests pass. |
 | 2026-12-01 | New `test_reminders_manual` (5.1–5.7) plus the full suite | All 38 offline tests pass. |
+| 2026-12-01 | New `test_safety_manual` (3.1–3.13) plus the full suite | All 39 offline tests pass. |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
@@ -61,8 +62,9 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 - **Completed:** Phase 5 Speech & Voice (section 7) ✅ 2026-12-01
 - **Completed:** Phase 6 Companion & Interaction (section 4) ✅ 2026-12-01
 - **Completed:** Phase 7 Smart Reminders (section 5) ✅ 2026-12-01
-- **Current task:** Phase 8: Safety & Security Sentinel (section 3)
-- **Next:** Phase 9: Backend & API (section 9)
+- **Completed:** Phase 8 Safety & Security Sentinel (section 3) ✅ 2026-12-01 (software logic; sensors are hardware-dependent)
+- **Current task:** Phase 9: Backend & API (section 9)
+- **Next:** Phase 10: Monitoring dashboard (section 10), then Phase 11: Monthly reports (section 6)
 
 ---
 
@@ -114,24 +116,34 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 
 # 3. Branch 2: Safety & Security Sentinel
 
-Simulation code only. Detection inputs are hardware or sensor dependent. Nothing here sends real alerts or calls.
+The software logic is complete and tested. Real camera and microphone inputs need hardware (8.6). Nothing here sends real alerts or makes calls, and every event needs human review (12.4).
+
+**New: detection ingestion pipeline** (`surveillance/detection_pipeline.py`, `POST /api/v1/safety/detections`). Every detector, real or simulated, reports `(type, confidence)`. The pipeline then applies:
+- per-type confidence thresholds;
+- temporal confirmation (N hits within a time window, per zone);
+- a duplicate-suppression cooldown;
+- severity mapped from confidence;
+- an escalation **recommendation** for HIGH/CRITICAL events.
+
+The result is a NEEDS_REVIEW event that includes the detector's limitation. It never confirms an emergency.
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 3.1 | Patrol & zone monitoring | 🔷 / 🤖 | Zone and schedule metadata, plus simulated start and interrupt (`surveillance/patrol_service.py`). Movement and sensor checks need hardware. |
-| 3.2 | Unrecognized person detection | 🔷 / 🤖 | Consent-confirmed familiarity aliases, plus manually entered "simulated observations". No camera detection. |
-| 3.3 | Intruder verification | 🔷 / 🤖 | Deterministic review-priority triage and false-positive handling. No sensor verification. |
-| 3.4 | Visual flame / smoke detection | 🤖 | Supplementary only; never a replacement for certified alarms. |
-| 3.5 | Smoke alarm T3 detection | 🤖 | |
-| 3.6 | Scream / crash / glass-break detection | 🤖 | |
-| 3.7 | Fall detection (others) | 🤖 | |
-| 3.8 | Dangerous action detection | 🤖 | |
-| 3.9 | Emergency escalation to owner | 🔷 | Simulated escalation queue with attempts, retries and acknowledgement. No real notifications. |
-| 3.10 | Emergency calling | 🔷 / 🤖 | Simulated contact workflow using symbolic slots. No contact details are stored and no calls are made. |
-| 3.11 | Emergency event management | 🔷 | Event lifecycle, severity, review, closure and audit trail. |
-| 3.12 | Night presence / movement watch | 🔷 / 🤖 | Opt-in night windows and manual observation route. No sensors. |
-| 3.13 | Safety event database & audit trail | 🔷 | `database/safety_event_repository.py` and the audit tables. |
-| 3.14 | Physical intervention | 🤖 | Misty 2 is not assumed able to manipulate objects or physically assist anyone. |
+| 3.1 | Patrol & zone monitoring | ✅ 2026-12-01 (simulation) / 🤖 | Zone and schedule configuration, safety checks before start, one patrol at a time, interruption with a reason. Physical patrol movement and sensor sweeps need hardware (8.3/8.6). |
+| 3.2 | Unrecognized person detection | ✅ 2026-12-01 (logic) / 🤖 | Familiarity aliases that need consent (no biometrics stored); familiar vs unregistered events; a pipeline profile (2 hits within 15 s, 10-minute cooldown) noting "not recognised ≠ intruder". Camera person detection is 🤖. |
+| 3.3 | Intruder verification | ✅ 2026-12-01 | Temporal confirmation in the pipeline, severity-based review priority (triage), and human review (CONFIRMED / FALSE_POSITIVE / NEEDS_FOLLOW_UP); false positives drop out of the review queue. |
+| 3.4 | Visual flame / smoke detection | ✅ 2026-12-01 (logic) / 🤖 | Pipeline profiles VISUAL_SMOKE (HIGH ≥0.8) and VISUAL_FLAME (CRITICAL ≥0.85), each needing 2 hits within 10 s, plus a "never replaces a certified alarm" limitation. The camera model is 🤖. |
+| 3.5 | Smoke alarm T3 detection | ✅ 2026-12-01 | **New** `surveillance/smoke_alarm_detector.py`. Real audio analysis: Goertzel tone purity at 2.7–3.7 kHz, then beep, group and T3 timing (3 × 0.5 s beeps, 1.5 s pause), giving a confidence score. Tested on synthetic alarms at 3.1 and 3.4 kHz, with noise, and against 6 negative cases (continuous tone, 2 or 4 beeps, hum, silence, fast beeps). `POST /api/v1/safety/detect/smoke-alarm` sends a positive result to the pipeline. Live microphone input is 🤖. |
+| 3.6 | Scream / crash / glass-break detection | ✅ 2026-12-01 (logic) / 🤖 | Pipeline profiles with thresholds, severities and timestamps; the events form the audio event log. The audio classifier model needs a microphone and a model (🤖). |
+| 3.7 | Fall detection (others) | ✅ 2026-12-01 (logic) / 🤖 | **New** `surveillance/fall_detector.py`. Temporal classifier on pose frames: a fast drop (≤1 s) followed by ≥2 s lying gives FALL_SUSPECTED with a confidence. False-positive handling: lying down slowly gives LYING_DOWN, getting up again gives RECOVERED, a short drop gives PENDING_OBSERVATION, and low-confidence keypoints give INSUFFICIENT_DATA. `POST /api/v1/safety/detect/fall`. The pose estimator (camera) is 🤖. |
+| 3.8 | Dangerous action detection | ✅ 2026-12-01 (logic) / 🤖 | Pipeline profile (2 hits within 10 s; HIGH ≥0.8) and risk classification by severity. The vision model is 🤖. |
+| 3.9 | Emergency escalation to owner | ✅ 2026-12-01 (simulation) | Only after a human CONFIRMED review; prioritized queue, no duplicates, attempts and retries, acknowledgement. No real notifications. |
+| 3.10 | Emergency calling | ✅ 2026-12-01 (simulation) / 🤖 | Contact workflow with symbolic slots (primary, secondary, care team), CALL/TEXT, attempt history, max attempts and failure handling. Real calling needs telephony and local compliance work, which is out of scope until the owner authorizes it. |
+| 3.11 | Emergency event management | ✅ 2026-12-01 | Lifecycle NEEDS_REVIEW → reviewed → ACKNOWLEDGED → CLOSED. Closing needs a review first, and closed events stay closed. |
+| 3.12 | Night presence / movement watch | ✅ 2026-12-01 (simulation) / 🤖 | Opt-in night window, alert rules per observation type, and a NIGHT_MOVEMENT pipeline profile. Real motion sensing is 🤖. |
+| 3.13 | Safety event database & audit trail | ✅ 2026-12-01 | Every step is audited: observation, review, escalation, contact attempts, acknowledgement, closure. Detector details are stored on the event. |
+| 3.14 | Physical intervention | 🤖 / ✖ by design | Misty 2 cannot manipulate objects or physically assist anyone. Only safe-state behaviour is in scope (movement routines stop safely; ambient movement is off by default). |
+| | Test | | `tests/test_safety_manual.py` (3.1–3.13 plus detector API routes; refuses to run on the real database). |
 
 # 4. Branch 3: Companion & Interaction
 
@@ -233,7 +245,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 13.1 | Unit testing | 🔶 | 38 offline manual tests cover 2.1–2.8, 4, 5 and 7. Codex-written modules have none. |
+| 13.1 | Unit testing | 🔶 | 39 offline manual tests cover 2.1–2.8, 3, 4, 5 and 7. Codex-written modules have none. |
 | 13.2 | Integration testing | ⬜ | |
 | 13.3 | System testing | 🔶 | The bootstrap suite covers start-up, shutdown and initialization failure. |
 | 13.4 | Simulation testing | ⬜ | |
@@ -255,7 +267,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 5 | Speech & voice | 7 | ✅ (offline; real model is the owner's step) |
 | 6 | Companion & interaction | 4 | ✅ (simulation) |
 | 7 | Smart reminders | 5 | ✅ (simulated presence) |
-| 8 | Safety & security sentinel | 3 | 🔷 / 🤖 |
+| 8 | Safety & security sentinel | 3 | ✅ logic / 🤖 sensors |
 | 9 | Backend & API | 9 | 🔷 |
 | 10 | Monitoring dashboard | 10 | 🔷 |
 | 11 | Monthly report engine | 6 | 🔷 |

@@ -24,7 +24,7 @@ from memory.communication_style import CommunicationStyleService
 from memory.topic_preferences import TopicPreferenceService
 from speech import SpeechOutputService, SpeechToTextService, SpeechInteractionManager, VoiceActivityDetector, VoiceInteractionPipeline
 from reminders import ReminderService, ReminderScheduler, QuietHoursService, ReminderNotificationService
-from surveillance import SafetyEventService, SimulatedPresenceService, PatrolService, PersonObservationService, SafetyEscalationService, NightMonitoringService
+from surveillance import SafetyEventService, SimulatedPresenceService, PatrolService, PersonObservationService, SafetyEscalationService, NightMonitoringService, DetectionPipeline, SmokeAlarmT3Detector, FallDetector
 from reports import MonthlyReportService
 from companion import ProactiveEngagementService, ProactiveEngagementScheduler, AmbientPresenceService
 
@@ -353,6 +353,9 @@ class MistyCareApplication:
             "quiet_hours": quiet_hours_service,
             "proactive_engagement": proactive_engagement,
             "safety_events": safety_event_service,
+            "detection_pipeline": DetectionPipeline(safety_event_service),
+            "smoke_alarm_detector": SmokeAlarmT3Detector(),
+            "fall_detector": FallDetector(),
             "patrol": patrol_service,
             "person_observations": person_observation_service,
             "safety_escalations": safety_escalation_service,
