@@ -185,7 +185,7 @@
       const api = async (path, options = {}) => {
         const response = await fetch(path, { ...options, headers:{ "Authorization":`Bearer ${bearerToken}`, ...(options.body?{"Content-Type":"application/json"}:{}), ...(options.headers||{}) }, cache:"no-store" });
         let payload={}; try { payload=await response.json(); } catch (_) { /* empty response */ }
-        if(!response.ok) throw new Error(payload.detail||`Request failed (${response.status}).`);
+        if(!response.ok){const detail=payload.detail;const message=typeof detail==="string"?detail:(detail&&typeof detail==="object"&&!Array.isArray(detail))?[detail.error,detail.retryable?"Please try again shortly.":null].filter(Boolean).join(" "):Array.isArray(detail)?"Request validation failed.":null;throw new Error(message||`Request failed (${response.status}).`);}
         return payload;
       };
       window.MistyCareDashboard=Object.freeze({api:(path,options)=>api(path,options),notice:(message,isError)=>setNotice(message,isError)});

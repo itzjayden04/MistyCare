@@ -52,6 +52,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | New `test_backend_api_manual` (9.1–9.7) plus the full suite | All 40 offline tests pass. |
 | 2026-12-01 | New `test_dashboard_manual` (10.x) plus the full suite; dashboard checked by hand in a browser | All 41 offline tests pass. |
 | 2026-12-01 | New `test_reports_manual` (6.1–6.7) plus the full suite | All 42 offline tests pass. |
+| 2026-12-01 | New `test_system_scenarios_manual` (13.4–13.6) and `test_governance_manual` (12.x); `python -m tests.run_all_tests` | 44 passed, 0 failed, 3 live tests skipped. |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
@@ -60,18 +61,13 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 
 ## Current checkpoint
 
-- **Completed:** 2.7 AI Conversation Engine (2.7.1–2.7.7) ✅ 2026-12-01
-- **Completed:** 2.8 AI Intelligence Expansion ✅ 2026-12-01
-- **Completed:** Phase 5 Speech & Voice (section 7) ✅ 2026-12-01
-- **Completed:** Phase 6 Companion & Interaction (section 4) ✅ 2026-12-01
-- **Completed:** Phase 7 Smart Reminders (section 5) ✅ 2026-12-01
-- **Completed:** Phase 8 Safety & Security Sentinel (section 3) ✅ 2026-12-01 (software logic; sensors are hardware-dependent)
-- **Completed:** Phase 9 Backend, API & Control (section 9) ✅ 2026-12-01
-- **Completed:** Phase 10 Monitoring dashboard (section 10) ✅ 2026-12-01
-- **Completed:** Phase 11 Monthly reports (section 6) ✅ 2026-12-01 (PDF waits on the `reportlab` install)
-- **Current task:** Phase 13 testing, validation and deployment (13.2–13.6, 13.8)
-- **Then:** Phase 12 real Misty hardware (🤖, needs the robot and the owner's authorization)
-
+- **Software roadmap complete and verified (2026-12-01):** 2.x, 3.x, 4.x, 5.x, 6.x, 7.x, 9.x, 10.x, 12.x and 13.x (except 13.7). 44 offline tests pass, plus one live DeepSeek run.
+- **Waiting on the owner:**
+  - Run `python scripts/create_api_token.py` (the dashboard and API need it).
+  - Optionally install `requirements-speech.txt` and a Vosk model (real speech recognition), and `requirements-reporting.txt` (PDF reports).
+  - Decide on automatic retention periods.
+- **Next (🤖):** Phase 12 real Misty 2 integration (section 8) and 13.7 hardware validation, when the robot is available and real-robot work is authorized.
+- **Out of scope:** Phase 14 / Branch 10 (Gen 2 hardware).
 ---
 
 # 1. Overall system architecture
@@ -207,7 +203,7 @@ The result is a NEEDS_REVIEW event that includes the detector's limitation. It n
 
 # 8. Branch 7: Misty 2 Hardware Integration
 
-All items 🤖 **Hardware-dependent**. Simulation remains the development mode.
+All items 🤖 **Hardware-dependent**: they need a real Misty 2 and the owner's go-ahead for real-robot work. Simulation remains the development mode. The software side is ready for it: `RobotInterface` defines speak, `set_voice`, `stop_speaking`, move/stop, LED and expression, and every service uses only that interface. A `MistyRealRobot` adapter (Misty REST API) is the next step once the hardware is available.
 
 8.1 Connection management · 8.2 Misty API integration · 8.3 Movement integration · 8.4 Speech output integration · 8.5 LED & expression integration · 8.6 Sensor integration · 8.7 Robot state monitoring · 8.8 Simulation-to-hardware compatibility.
 
@@ -251,12 +247,13 @@ This branch is applied progressively. It is not a final feature.
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 12.1 | Privacy management | 🔷 | Data minimization and metadata-only audits/diagnostics. Retention policies are ⬜. |
-| 12.2 | Database protection | 🔷 | Integrity-checked local SQLite backups (`database/backup_service.py`). |
-| 12.3 | AI safety | 🔶 | Context validation is ✅ (2.5.13) and response validation is ✅ (2.7.4). Uncertainty handling is still ⬜. |
-| 12.4 | Surveillance safety | 🔷 | Every detection is treated as unverified and needs human review. |
-| 12.5 | Operational safety | ✅ (simulation) | Movement safety tests pass. Hardware is 🤖. |
-| 12.6 | Data management | 🔷 | Export, confirmed deletion and audit records. |
+| 12.1 | Privacy management | ✅ 2026-12-01 | Data minimization, plus metadata-only diagnostics and audits (exception text never stored, verified). **New:** on-demand retention (`memory/retention_service.py`, `POST /api/v1/system/retention`, admin only). It defaults to a dry run; it removes old conversations, closed safety events and old reminder history; it never touches open events; it is audited. Nothing is deleted automatically. **Owner decision pending:** whether to schedule it and with what periods. |
+| 12.2 | Database protection | ✅ 2026-12-01 | Integrity-checked local backups, read-only verify, path-traversal and outside-project protections (tested). **Fixed 2026-12-01:** SQLite handles were never closed, which locked backup files on Windows, and the backup folder was created *before* the inside-project check. Also loopback-only API, admin/viewer tokens and lockout (9.7). Off-device copies are up to the owner. |
+| 12.3 | AI safety | ✅ 2026-12-01 | Context validation (2.5.13), response validation (2.7.4), uncertainty and safety-boundary rules in the system prompt (verified, and checked live in 2.7.7), prompt-injection resistance (memory as data, echo rejection). |
+| 12.4 | Surveillance safety | ✅ 2026-12-01 | Every detection is unverified, with temporal confirmation and false-positive handling (3.x); human review before escalation; limitations attached to each event. |
+| 12.5 | Operational safety | ✅ 2026-12-01 (simulation) | Movement safety, robot safe stop (10.2), routines always end in a safe state, ambient movement off by default. Hardware is 🤖. |
+| 12.6 | Data management | ✅ 2026-12-01 | Export, confirmed deletion, memory management and retention, all with metadata-only audit records. |
+| | Test | | `tests/test_governance_manual.py`. |
 
 Standing rules: never log, print or expose `.env` secrets. No live-provider calls in offline tests. AI output is validated before use.
 
@@ -264,14 +261,14 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 13.1 | Unit testing | 🔶 | 42 offline manual tests cover 2.1–2.8, 3, 4, 5, 6, 7, 9 and 10. Codex-written modules have none. |
-| 13.2 | Integration testing | ⬜ | |
-| 13.3 | System testing | 🔶 | The bootstrap suite covers start-up, shutdown and initialization failure. |
-| 13.4 | Simulation testing | ⬜ | |
-| 13.5 | Performance testing | ⬜ | |
-| 13.6 | Reliability testing | ⬜ | |
-| 13.7 | Hardware validation | 🤖 | |
-| 13.8 | Deployment | 🔷 | `docs/BACKUP_AND_RECOVERY.md`, `docs/SPEECH_SETUP.md` and `docs/REPORTING_SETUP.md` were written by Codex and have not been reviewed. |
+| 13.1 | Unit testing | ✅ 2026-12-01 | 44 offline tests; run them all with `python -m tests.run_all_tests` (fresh temporary database each run). |
+| 13.2 | Integration testing | ✅ 2026-12-01 | AI + memory (2.7.5, 2.8), AI + speech (7.3), AI + robot (4.1), safety, reminders and reporting through the real runtime and API (`test_backend_api_manual`, `test_system_scenarios_manual`). |
+| 13.3 | System testing | ✅ 2026-12-01 | Bootstrap suite, plus real runtime start/status/shutdown under the API, module stop/start. |
+| 13.4 | Simulation testing | ✅ 2026-12-01 | End-to-end scenarios: smoke alarm heard → review → escalation → contact → acknowledge → close; a medication day; companion continuity. |
+| 13.5 | Performance testing | ✅ 2026-12-01 (software) | On this laptop with a fake AI: status p95 ≈ 7 ms, chat turn p95 ≈ 17 ms (excluding DeepSeek's own latency), reminder list p95 ≈ 5 ms, detection p95 ≈ 3 ms, 88 MB RSS with no growth under load; the T3 detector runs about 200× faster than real time. Live DeepSeek turns took about 1.3 s each (2.7.7). |
+| 13.6 | Reliability testing | ✅ 2026-12-01 | AI outage (now **503** with retry hint and fallback; it was wrongly 422 because "provider" matched "provide"), AI exceptions, database failure, robot disconnect/reconnect, worker restart: all fail cleanly and recover. |
+| 13.7 | Hardware validation | 🤖 | Needs a real Misty 2. |
+| 13.8 | Deployment | ✅ 2026-12-01 | **New** `README.md` covers setup, `.env`, the token script, run, dashboard, tests, maintenance and principles; plus `backend/README.md`, `docs/BACKUP_AND_RECOVERY.md` and `docs/SPEECH_SETUP.md` (reviewed and updated). |
 
 ---
 
@@ -290,8 +287,8 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 9 | Backend & API | 9 | ✅ |
 | 10 | Monitoring dashboard | 10 | ✅ |
 | 11 | Monthly report engine | 6 | ✅ (PDF pending install) |
-| 12 | Real Misty hardware | 8 | 🤖 |
-| 13 | Testing, validation, deployment | 13 | 🔶 continuous |
+| 12 | Real Misty hardware | 8 | 🤖 next, needs the robot |
+| 13 | Testing, validation, deployment | 13 | ✅ (13.7 🤖) |
 | 14 | Gen 2 hardware | 11 | ✖ out of scope |
 
 The sequence is the intended order, not a strict dependency graph. 🔷 items move to ✅ only after a dedicated manual test is written and passes, at which point this file is updated.

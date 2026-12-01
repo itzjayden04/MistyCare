@@ -3,6 +3,7 @@
 import os
 import re
 import sqlite3
+from contextlib import closing
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,8 +45,8 @@ class DatabaseBackupService:
             os.close(descriptor)
             created_path = destination
 
-            with sqlite3.connect(self._readonly_uri(self.database_path), uri=True) as source:
-                with sqlite3.connect(destination) as target:
+            with closing(sqlite3.connect(self._readonly_uri(self.database_path), uri=True)) as source:
+                with closing(sqlite3.connect(destination)) as target:
                     source.backup(target)
                     integrity = target.execute("PRAGMA integrity_check").fetchone()
                     if not integrity or integrity[0] != "ok":
@@ -112,7 +113,7 @@ class DatabaseBackupService:
             resolved.relative_to(directory.resolve(strict=True))
             database_uri = self._readonly_uri(resolved)
             try:
-                with sqlite3.connect(database_uri, uri=True) as backup:
+                with closing(sqlite3.connect(database_uri, uri=True)) as backup:
                     integrity = backup.execute("PRAGMA integrity_check").fetchone()
                 valid = bool(integrity and integrity[0] == "ok")
             except sqlite3.Error:
@@ -142,14 +143,16 @@ class DatabaseBackupService:
         }
 
     def _validated_backup_directory(self, create):
-        if create:
-            self.backup_directory.mkdir(parents=True, exist_ok=True)
-        resolved = self.backup_directory.resolve(strict=create)
+        # Validate the location BEFORE creating anything, so a misconfigured
+        # path never creates folders outside the project.
+        resolved = self.backup_directory.resolve(strict=False)
         try:
             resolved.relative_to(self.project_root)
         except ValueError as exc:
             raise ValueError("Backup directory must stay within the project directory.") from exc
-        return resolved
+        if create:
+            resolved.mkdir(parents=True, exist_ok=True)
+        return resolved.resolve(strict=create)
 
     @classmethod
     def _valid_filename(cls, filename):

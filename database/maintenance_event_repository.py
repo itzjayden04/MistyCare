@@ -16,12 +16,14 @@ class MaintenanceEventRepository:
         try:
             session.add(MaintenanceEvent(action=action, outcome=outcome))
             session.flush()
-            keep_ids = session.query(MaintenanceEvent.id).order_by(
+            # Delete everything older than the newest RETENTION_LIMIT rows.
+            cutoff = session.query(MaintenanceEvent.id).order_by(
                 MaintenanceEvent.id.desc()
-            ).limit(self.RETENTION_LIMIT).subquery()
-            session.query(MaintenanceEvent).filter(
-                ~MaintenanceEvent.id.in_(keep_ids)
-            ).delete(synchronize_session=False)
+            ).offset(self.RETENTION_LIMIT - 1).limit(1).scalar()
+            if cutoff is not None:
+                session.query(MaintenanceEvent).filter(
+                    MaintenanceEvent.id < cutoff
+                ).delete(synchronize_session=False)
             session.commit()
             return True
         except Exception:

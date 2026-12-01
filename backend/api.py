@@ -294,10 +294,34 @@ def _component(request: Request, name: str):
     return component
 
 
+# Starlette renamed the 422 constant; keep working on old and new versions.
+HTTP_422 = getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422)
+
+# Explicit machine-readable failure reasons from the conversation engine (2.7.6).
+AI_FAILURE_STATUS = {
+    "provider_failure": status.HTTP_503_SERVICE_UNAVAILABLE,
+    "content_blocked": status.HTTP_502_BAD_GATEWAY,
+    "internal_context_echo": status.HTTP_502_BAD_GATEWAY,
+    "empty_response": status.HTTP_502_BAD_GATEWAY,
+    "invalid_response": status.HTTP_502_BAD_GATEWAY,
+}
+
+
 def _service_result(result):
     if isinstance(result, dict) and result.get("success") is True:
         return result
     error = result.get("error", "Request could not be completed.") if isinstance(result, dict) else "Request could not be completed."
+    reason = result.get("reason") if isinstance(result, dict) else None
+    if reason in AI_FAILURE_STATUS:
+        # AI outages are not the caller's fault: report them as 502/503 with the
+        # retry hint and the fixed fallback line the robot can say.
+        raise HTTPException(status_code=AI_FAILURE_STATUS[reason], detail={
+            "error": str(error),
+            "reason": reason,
+            "retryable": bool(result.get("retryable")),
+            "fallback_response": result.get("fallback_response"),
+            "conversation_id": result.get("conversation_id"),
+        })
     normalized = str(error).lower()
     if "not found" in normalized:
         code = status.HTTP_404_NOT_FOUND
@@ -314,8 +338,8 @@ def _service_result(result):
     elif "unavailable" in normalized or "not initialized" in normalized:
         code = status.HTTP_503_SERVICE_UNAVAILABLE
         detail = "Requested service is unavailable."
-    elif any(word in normalized for word in ("must", "cannot", "unsupported", "provide", "only valid", "only in simulation", "invalid", "restricted", "required", "consent", "select at least one")):
-        code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    elif any(word in normalized for word in ("must", "cannot", "unsupported", "provide ", "only valid", "only in simulation", "invalid", "restricted", "required", "consent", "select at least one")):
+        code = HTTP_422
         detail = str(error)
     else:
         code = status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -331,6 +355,13 @@ class RobotLedRequest(APIRequest):
     red: int = Field(ge=0, le=255)
     green: int = Field(ge=0, le=255)
     blue: int = Field(ge=0, le=255)
+
+
+class RetentionRequest(APIRequest):
+    conversation_days: int | None = Field(default=None, ge=7, le=3650)
+    closed_safety_event_days: int | None = Field(default=None, ge=7, le=3650)
+    reminder_event_days: int | None = Field(default=None, ge=7, le=3650)
+    dry_run: bool = True
 
 
 class ModuleControlRequest(APIRequest):
@@ -510,6 +541,12 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
             "provider": runtime_app.deepseek_client.get_status() if runtime_app.deepseek_client else None,
             "voice_pipeline": voice.get_metrics_summary() if voice is not None else None,
         }
+
+    @app.post("/api/v1/system/retention", dependencies=[Depends(require_admin)])
+    def apply_retention(payload: RetentionRequest):
+        """On-demand retention (12.1). Defaults to a dry run that only counts."""
+        from memory.retention_service import DataRetentionService
+        return _service_result(DataRetentionService().apply(**payload.model_dump()))
 
     @app.get("/api/v1/system/security", dependencies=[Depends(require_admin)])
     def get_security_status(request: Request):
@@ -748,7 +785,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
             audio = base64.b64decode(payload.audio_wav_base64, validate=True)
         except (binascii.Error, ValueError):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=HTTP_422,
                 detail="audio_wav_base64 must be valid base64 WAV audio.",
             )
         return _service_result(_component(request, "speech_to_text").transcribe_wav(audio))
@@ -759,7 +796,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
             audio = base64.b64decode(payload.audio_wav_base64, validate=True)
         except (binascii.Error, ValueError):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=HTTP_422,
                 detail="audio_wav_base64 must be valid base64 WAV audio.",
             )
         return _service_result(_component(request, "voice_activity").analyze_wav(audio))
@@ -771,7 +808,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
             audio = base64.b64decode(payload.audio_wav_base64, validate=True)
         except (binascii.Error, ValueError):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=HTTP_422,
                 detail="audio_wav_base64 must be valid base64 WAV audio.",
             )
         return _service_result(_component(request, "voice_pipeline").process(
@@ -1111,7 +1148,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
         try:
             audio = base64.b64decode(payload.audio_wav_base64, validate=True)
         except (binascii.Error, ValueError):
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            raise HTTPException(status_code=HTTP_422,
                                 detail="audio_wav_base64 must be valid base64 WAV audio.")
         analysis = _service_result(_component(request, "smoke_alarm_detector").analyze_wav(audio))
         decision = None
