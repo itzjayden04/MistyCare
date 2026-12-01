@@ -40,6 +40,19 @@ class ReadingTextRequest(APIRequest):
     text: str = Field(min_length=1, max_length=4000)
 
 
+class StoryContinueRequest(APIRequest):
+    session_id: int | None = Field(default=None, ge=1)
+    topic: str | None = Field(default=None, min_length=1, max_length=200)
+    words: int = Field(default=120, ge=40, le=400)
+    speak_response: bool = False
+
+
+class AmbientPresenceRequest(APIRequest):
+    enabled: bool
+    interval_seconds: int | None = Field(default=None, ge=60, le=1800)
+    allow_movement: bool | None = None
+
+
 class ReadingDiscussionRequest(APIRequest):
     question: str = Field(min_length=1, max_length=20000)
     session_id: int | None = Field(default=None, ge=1)
@@ -486,6 +499,27 @@ def create_app(runtime=None, api_token=None):
             payload.question,
             session_id=payload.session_id,
             speak_response=payload.speak_response,
+        ))
+
+    @app.post("/api/v1/reading/continue", dependencies=[Depends(require_access_token)])
+    def continue_reading_story(payload: StoryContinueRequest, request: Request):
+        return _service_result(_component(request, "reading").continue_story(
+            session_id=payload.session_id,
+            topic=payload.topic,
+            words=payload.words,
+            speak_response=payload.speak_response,
+        ))
+
+    @app.get("/api/v1/companion/ambient", dependencies=[Depends(require_access_token)])
+    def get_ambient_presence(request: Request):
+        return _component(request, "ambient_presence").get_status()
+
+    @app.put("/api/v1/companion/ambient", dependencies=[Depends(require_access_token)])
+    def configure_ambient_presence(payload: AmbientPresenceRequest, request: Request):
+        return _service_result(_component(request, "ambient_presence").configure(
+            payload.enabled,
+            interval_seconds=payload.interval_seconds,
+            allow_movement=payload.allow_movement,
         ))
 
     @app.post("/api/v1/companion/movements", dependencies=[Depends(require_access_token)])

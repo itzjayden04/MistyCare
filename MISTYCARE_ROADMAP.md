@@ -46,6 +46,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | Live `test_conversation_integration_manual` (2.7.7) | Pass. Safety reply reviewed by hand. |
 | 2026-12-01 | New `test_ai_intelligence_manual` (2.8) plus the full suite | All 35 offline tests pass. |
 | 2026-12-01 | New `test_speech_voice_manual` (7.1–7.6) plus the full suite | All 36 offline tests pass. |
+| 2026-12-01 | New `test_companion_manual` (4.1–4.10) plus the full suite | All 37 offline tests pass. |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
@@ -57,8 +58,9 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 - **Completed:** 2.7 AI Conversation Engine (2.7.1–2.7.7) ✅ 2026-12-01
 - **Completed:** 2.8 AI Intelligence Expansion ✅ 2026-12-01
 - **Completed:** Phase 5 Speech & Voice (section 7) ✅ 2026-12-01
-- **Current task:** Phase 6: Companion & Interaction (section 4)
-- **Next:** Phase 7: Smart Reminders (section 5)
+- **Completed:** Phase 6 Companion & Interaction (section 4) ✅ 2026-12-01
+- **Current task:** Phase 7: Smart Reminders (section 5)
+- **Next:** Phase 8: Safety & Security Sentinel (section 3)
 
 ---
 
@@ -133,16 +135,17 @@ Simulation code only. Detection inputs are hardware or sensor dependent. Nothing
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 4.1 | Conversational chat | 🔷 | `ai/companion_service.py` using the conversation engine. |
-| 4.2 | Jokes / stories / trivia | 🔷 | Activity prompts through the engine. |
-| 4.3 | Dance / movement routines | 🔷 / 🤖 | Two simulated routines (`robot/companion_movements.py`). |
-| 4.4 | Copycat movement game | 🔷 / 🤖 | Simulated gesture labels only (`robot/copycat_game.py`). |
-| 4.5 | Reading companion | 🔷 | Session lifecycle, read-aloud and discussion. Guided continuation is ⬜. |
-| 4.6 | Ambient presence | 🔷 (partial) | Quiet hours only. Ambient expressions and movement are ⬜. |
-| 4.7 | Personalized interaction | 🔷 | Opt-in communication-style and topic profiles. |
-| 4.8 | Proactive engagement | 🔷 | Opt-in, simulation-only scheduler with caps and quiet-hours handling. |
-| 4.9 | Emotional & conversational adaptation | 🔷 | Only a caller-supplied cue from an allowlist. No emotion inference or diagnosis. |
-| 4.10 | Companion session management | 🔷 | Session lifecycle, durations and opt-in AI summaries. Interaction-quality data is ⬜. |
+| 4.1 | Conversational chat | ✅ 2026-12-01 | `ai/companion_service.py` on top of the 2.7 engine: context, memory, history, continuity, spoken replies (`speech_text`) and recovery (2.7.6). |
+| 4.2 | Jokes / stories / trivia | ✅ 2026-12-01 | Fixed activity prompts with an optional topic of up to 200 characters; follow-up turns keep context. |
+| 4.3 | Dance / movement routines | ✅ 2026-12-01 (simulation) / 🤖 | Two routines (`GENTLE_SWAY`, `CELEBRATION`) coordinating LED and expression, capped at 5 s, one at a time, with stop. They always end in a safe state (stopped, LED off, NEUTRAL). Simulation only; real movement is 8.3. |
+| 4.4 | Copycat movement game | ✅ 2026-12-01 (simulation) / 🤖 | Five rounds, MATCH/TRY_NEXT feedback, score, cancel. The user's gesture is entered by hand; camera-based gesture recognition needs hardware (8.6). |
+| 4.5 | Reading companion | ✅ 2026-12-01 | Session lifecycle, read-aloud (text not stored) and discussion. **New:** guided story continuation `continue_story()` and `POST /api/v1/reading/continue`, which starts a story or continues from the session history at a set length of 40–400 words. |
+| 4.6 | Ambient presence | ✅ 2026-12-01 (simulation) | **New** `companion/ambient_presence.py`: an opt-in passive mode. Gentle expression and soft-LED behaviours that never speak, with a configurable interval of 60–1800 s. It pauses while speech, movement or playback is busy. Quiet mode: rests (SLEEPY, LED off) during quiet hours. A small look-around turn is optional and off by default. API: `GET/PUT /api/v1/companion/ambient`. |
+| 4.7 | Personalized interaction | ✅ 2026-12-01 | Explicit preference memory plus opt-in communication-style and topic profiles applied to the prompt; opting out is respected. |
+| 4.8 | Proactive engagement | ✅ 2026-12-01 (simulation) | Gates: opt-in, presence, quiet hours, schedule window, minimum interval, recent user activity, daily cap. **New:** a time-of-day greeting in the fixed, non-AI check-in. Real presence detection is 🤖 (5.2). |
+| 4.9 | Emotional & conversational adaptation | ✅ 2026-12-01 | Only a cue the user reports, from an allowlist, applied to a single request. No emotion inference or diagnosis. |
+| 4.10 | Companion session management | ✅ 2026-12-01 | Sessions, durations and opt-in AI summaries. **New:** content-free `interaction_quality` metrics: exchanges, unanswered turns, response rate, average response time, message length and gaps between turns. |
+| | Test | | `tests/test_companion_manual.py` (all of 4.1–4.10). |
 
 # 5. Branch 4: Smart Reminder System
 
@@ -227,7 +230,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 13.1 | Unit testing | 🔶 | 36 offline manual tests cover 2.1–2.8 and 7. Codex-written modules have none. |
+| 13.1 | Unit testing | 🔶 | 37 offline manual tests cover 2.1–2.8, 4 and 7. Codex-written modules have none. |
 | 13.2 | Integration testing | ⬜ | |
 | 13.3 | System testing | 🔶 | The bootstrap suite covers start-up, shutdown and initialization failure. |
 | 13.4 | Simulation testing | ⬜ | |
@@ -247,7 +250,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 3 | DeepSeek integration | 2.6 | ✅ (live re-check pending) |
 | 4 | AI conversation engine | 2.7, 2.8 | ✅ |
 | 5 | Speech & voice | 7 | ✅ (offline; real model is the owner's step) |
-| 6 | Companion & interaction | 4 | 🔷 |
+| 6 | Companion & interaction | 4 | ✅ (simulation) |
 | 7 | Smart reminders | 5 | 🔷 |
 | 8 | Safety & security sentinel | 3 | 🔷 / 🤖 |
 | 9 | Backend & API | 9 | 🔷 |

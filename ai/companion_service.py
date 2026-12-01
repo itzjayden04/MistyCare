@@ -187,6 +187,7 @@ class CompanionInteractionService:
                 "message_count": message_count,
                 "user_message_count": user_count,
                 "assistant_message_count": assistant_count,
+                "interaction_quality": self._interaction_quality(messages),
             }
             if include_ai_summary:
                 summary_result = self._generate_ai_session_summary(messages)
@@ -251,6 +252,39 @@ class CompanionInteractionService:
                 RuntimeError("Opt-in AI session summary failed."),
             )
             return {"summary": None, "status": "GENERATION_FAILED"}
+
+    @classmethod
+    def _interaction_quality(cls, messages):
+        """Content-free interaction quality metrics for a session (roadmap 4.10).
+
+        Uses only roles, timestamps and message lengths; never message text.
+        """
+        turns = [
+            (str(m.get("role", "")).upper(), cls._as_utc(m.get("created_at")),
+             len(m.get("content")) if isinstance(m.get("content"), str) else 0)
+            for m in messages if isinstance(m, dict)
+        ]
+        user_turns = [t for t in turns if t[0] == "USER"]
+        response_times = []
+        unanswered = 0
+        for index, (role, at, _) in enumerate(turns):
+            if role != "USER":
+                continue
+            following = turns[index + 1] if index + 1 < len(turns) else None
+            if following is None or following[0] != "ASSISTANT":
+                unanswered += 1
+            elif at is not None and following[1] is not None:
+                response_times.append(max(0.0, (following[1] - at).total_seconds()))
+        user_times = [t[1] for t in user_turns if t[1] is not None]
+        gaps = [(b - a).total_seconds() for a, b in zip(user_times, user_times[1:])]
+        return {
+            "exchanges": len(user_turns) - unanswered,
+            "unanswered_user_turns": unanswered,
+            "response_rate": round((len(user_turns) - unanswered) / len(user_turns), 3) if user_turns else None,
+            "average_response_seconds": round(sum(response_times) / len(response_times), 2) if response_times else None,
+            "average_user_message_characters": round(sum(t[2] for t in user_turns) / len(user_turns)) if user_turns else None,
+            "average_seconds_between_user_turns": round(sum(gaps) / len(gaps), 1) if gaps else None,
+        }
 
     @staticmethod
     def _as_utc(value):

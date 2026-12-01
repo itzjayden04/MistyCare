@@ -88,7 +88,7 @@ class ProactiveEngagementService:
             if not claim.get("claimed"):
                 return {"success": True, "dispatched": False, "reason": claim.get("reason")}
 
-            result = self.speech_output.speak(self.CHECK_IN_TEXT)
+            result = self.speech_output.speak(self.check_in_text(local_current))
             dispatched = isinstance(result, dict) and result.get("success") is True
             self.repository.complete_event(claim["event_id"], "DISPATCHED" if dispatched else "FAILED")
             return {
@@ -100,6 +100,20 @@ class ProactiveEngagementService:
         except Exception:
             handle_error("ProactiveEngagement", RuntimeError("Proactive check-in could not be dispatched."))
             return {"success": False, "dispatched": False, "reason": "INTERNAL_ERROR"}
+
+    @classmethod
+    def check_in_text(cls, local_now):
+        """Fixed, non-LLM check-in with a greeting for the local time of day."""
+        hour = local_now.hour
+        if 5 <= hour < 12:
+            greeting = "Good morning!"
+        elif 12 <= hour < 17:
+            greeting = "Good afternoon!"
+        elif 17 <= hour < 22:
+            greeting = "Good evening!"
+        else:
+            greeting = "Hello!"
+        return f"{greeting} {cls.CHECK_IN_TEXT}"
 
     def list_events(self, limit=50):
         try:

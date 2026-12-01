@@ -26,7 +26,7 @@ from speech import SpeechOutputService, SpeechToTextService, SpeechInteractionMa
 from reminders import ReminderService, ReminderScheduler, QuietHoursService, ReminderNotificationService
 from surveillance import SafetyEventService, SimulatedPresenceService, PatrolService, PersonObservationService, SafetyEscalationService, NightMonitoringService
 from reports import MonthlyReportService
-from companion import ProactiveEngagementService, ProactiveEngagementScheduler
+from companion import ProactiveEngagementService, ProactiveEngagementScheduler, AmbientPresenceService
 
 
 # ==========================================
@@ -331,6 +331,16 @@ class MistyCareApplication:
                 voice_activity=voice_activity,
             ),
             "movements": movement_service,
+            "ambient_presence": AmbientPresenceService(
+                self.robot,
+                quiet_hours_provider=quiet_hours_service.is_active,
+                busy_provider=lambda: (
+                    speech_interaction.get_status().get("active") is True
+                    or movement_service.get_status().get("running") is True
+                    or speech_output.get_playback_state().get("state") == "SPEAKING"
+                ),
+                mode=robot_mode,
+            ),
             "copycat_game": copycat_game,
             "companion": companion_service,
             "reading": reading_service,
@@ -371,6 +381,8 @@ class MistyCareApplication:
             quiet_hours_provider=quiet_hours_service.is_active,
         )
         self.proactive_scheduler.start()
+        # Ambient presence is disabled by default; the worker only acts once enabled.
+        self.services["ambient_presence"].start()
         self.system_monitor.register_module(
             module_name="ProactiveEngagement",
             status="HEALTHY",
@@ -458,6 +470,13 @@ class MistyCareApplication:
                     speech_service.shutdown()
                 except Exception:
                     logger.warning("Speech service shutdown did not complete cleanly: %s", service_name)
+
+        ambient = self.services.get("ambient_presence")
+        if ambient is not None:
+            try:
+                ambient.stop()
+            except Exception:
+                logger.warning("Ambient presence shutdown did not complete cleanly.")
 
         movement_service = self.services.get("movements")
         if movement_service is not None:
