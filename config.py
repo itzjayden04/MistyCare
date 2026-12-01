@@ -23,9 +23,17 @@ BASE_DIR = Path(__file__).resolve().parent
 # LOAD ENVIRONMENT VARIABLES
 # ==========================================
 
+# .env is the source of truth. VS Code ("python.terminal.useEnvFile") copies
+# .env into a terminal when it opens, so after editing .env an old terminal
+# still carries stale values; override=True makes the current file win.
+# Exception: DATABASE_PATH may be set by the caller (tests use a scratch DB).
+_caller_database_path = os.environ.get("DATABASE_PATH")
 load_dotenv(
-    BASE_DIR / ".env"
+    BASE_DIR / ".env",
+    override=True
 )
+if _caller_database_path is not None:
+    os.environ["DATABASE_PATH"] = _caller_database_path
 
 
 # ==========================================
