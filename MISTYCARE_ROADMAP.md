@@ -50,6 +50,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | New `test_reminders_manual` (5.1–5.7) plus the full suite | All 38 offline tests pass. |
 | 2026-12-01 | New `test_safety_manual` (3.1–3.13) plus the full suite | All 39 offline tests pass. |
 | 2026-12-01 | New `test_backend_api_manual` (9.1–9.7) plus the full suite | All 40 offline tests pass. |
+| 2026-12-01 | New `test_dashboard_manual` (10.x) plus the full suite; dashboard checked by hand in a browser | All 41 offline tests pass. |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
@@ -65,8 +66,9 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 - **Completed:** Phase 7 Smart Reminders (section 5) ✅ 2026-12-01
 - **Completed:** Phase 8 Safety & Security Sentinel (section 3) ✅ 2026-12-01 (software logic; sensors are hardware-dependent)
 - **Completed:** Phase 9 Backend, API & Control (section 9) ✅ 2026-12-01
-- **Current task:** Phase 10: Monitoring dashboard (section 10)
-- **Next:** Phase 11: Monthly reports (section 6)
+- **Completed:** Phase 10 Monitoring dashboard (section 10) ✅ 2026-12-01
+- **Current task:** Phase 11: Monthly reports (section 6)
+- **Next:** Phase 13 testing and deployment items, then Phase 12 (real Misty hardware, needs the robot)
 
 ---
 
@@ -223,7 +225,18 @@ All items 🤖 **Hardware-dependent**. Simulation remains the development mode.
 
 # 10. Branch 9: Monitoring Dashboard & System Management
 
-10.1 System dashboard · 10.2 Robot dashboard · 10.3 AI dashboard · 10.4 Safety dashboard · 10.5 Reminder dashboard · 10.6 System logs interface · 10.7 Configuration dashboard: all 🔷 (`backend/static/dashboard.html`). Robot commands and diagnostics in 10.2 are ⬜.
+`backend/static/dashboard.html` (open `http://127.0.0.1:8000/dashboard`). **New** "Control centre" section. All dynamic values are written with `textContent`, and the control centre never sees the token.
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| 10.1 | System dashboard | ✅ 2026-12-01 | Overall and per-module health, robot, AI and database status. |
+| 10.2 | Robot dashboard | ✅ 2026-12-01 | **New:** live robot state tiles plus commands: **Safe stop** (routines, motion, speech, LED off, neutral face), expression and LED colour. API: `GET /api/v1/robot`, `POST /api/v1/robot/stop`, `/expression`, `/led` (admin only). |
+| 10.3 | AI dashboard | ✅ 2026-12-01 | **New:** provider status, turn success rate, latency, tokens, retries, response-processing adjustments and rejections, voice turns, and a recent-turns table (`GET /api/v1/ai/diagnostics`; metadata only). |
+| 10.4 | Safety dashboard | ✅ 2026-12-01 | Event review, lifecycle and escalation panels, plus **new** detection-pipeline statistics per type (received, recorded, low confidence, awaiting confirmation, duplicates suppressed). |
+| 10.5 | Reminder dashboard | ✅ 2026-12-01 | Active reminders, lifecycle feed, plus **new** escalation settings and a 30-day medication adherence table. |
+| 10.6 | System logs interface | ✅ 2026-12-01 | Filterable diagnostics (module and error type) plus a **new** API activity log filterable by status class, for investigating events. Raw log files are deliberately not served, for privacy. |
+| 10.7 | Configuration dashboard | ✅ 2026-12-01 | Quiet hours, style, topics, proactive and night monitoring settings, plus **new** start/stop for background modules, voice (rate, pitch, volume) and ambient presence settings. |
+| | Test | | `tests/test_dashboard_manual.py`: every API path the page calls (68) exists; both scripts pass `node --check`; robot and AI routes work on a real runtime. Also checked by hand in a browser against a live local server on 2026-12-01: connected, loaded every panel, applied an expression, no console errors. |
 
 # 11. Branch 10: Additional Sensors & Hardware Expansion (Gen 2)
 
@@ -248,7 +261,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 13.1 | Unit testing | 🔶 | 40 offline manual tests cover 2.1–2.8, 3, 4, 5, 7 and 9. Codex-written modules have none. |
+| 13.1 | Unit testing | 🔶 | 41 offline manual tests cover 2.1–2.8, 3, 4, 5, 7, 9 and 10. Codex-written modules have none. |
 | 13.2 | Integration testing | ⬜ | |
 | 13.3 | System testing | 🔶 | The bootstrap suite covers start-up, shutdown and initialization failure. |
 | 13.4 | Simulation testing | ⬜ | |
@@ -272,7 +285,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 7 | Smart reminders | 5 | ✅ (simulated presence) |
 | 8 | Safety & security sentinel | 3 | ✅ logic / 🤖 sensors |
 | 9 | Backend & API | 9 | ✅ |
-| 10 | Monitoring dashboard | 10 | 🔷 |
+| 10 | Monitoring dashboard | 10 | ✅ |
 | 11 | Monthly report engine | 6 | 🔷 |
 | 12 | Real Misty hardware | 8 | 🤖 |
 | 13 | Testing, validation, deployment | 13 | 🔶 continuous |

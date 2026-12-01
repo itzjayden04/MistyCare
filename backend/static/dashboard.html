@@ -119,6 +119,62 @@
     <section class="panel"><h2>Patrol plan (simulation)</h2><p class="subtle">Configure named zones and local schedules as metadata. Starting a plan does not move Misty or run sensors. Hardware patrol behavior is unavailable.</p><label>Zones and schedules (JSON)<textarea id="patrol-config" rows="9" spellcheck="false">{"zones":[],"schedule":[]}</textarea></label><button type="button" id="patrol-save">Save plan</button> <button type="button" id="patrol-start">Start simulated plan</button> <button type="button" id="patrol-stop" class="danger">Interrupt</button><p id="patrol-state" class="empty">Connect to load patrol configuration.</p></section>
     <section class="panel"><h2>Night monitoring (simulation)</h2><p class="subtle">The local-time window and review recommendation settings are persisted. Buttons create manually simulated observations only; no presence or movement sensor is connected and no external alert is sent.</p><form id="night-monitoring-form" class="form-grid"><label><span><input name="enabled" type="checkbox" style="width:auto"> Enable night window</span></label><label>Start (local)<input name="start_local" type="time" value="22:00" required></label><label>End (local)<input name="end_local" type="time" value="07:00" required></label><label><span><input name="alert_on_movement" type="checkbox" checked style="width:auto"> Recommend review for movement</span></label><label><span><input name="alert_on_presence" type="checkbox" checked style="width:auto"> Recommend review for presence</span></label><div><button type="submit">Save night settings</button></div></form><p id="night-monitoring-state" class="empty">Connect to load night-monitoring settings.</p><button type="button" id="night-simulate-movement">Simulate movement</button> <button type="button" id="night-simulate-presence">Simulate person presence</button></section>
     </div>
+    <h2 style="margin:26px 0 12px">Control centre</h2>
+    <div class="row">
+      <section class="panel" id="cc-robot-panel"><h2>Robot</h2><p class="subtle">Live robot state and direct commands. Safe stop halts routines and motion, stops speech, turns the LED off and resets the face.</p>
+        <div id="cc-robot" class="grid"><p class="empty">Connect to load robot state.</p></div>
+        <div class="form-grid" style="margin-top:12px">
+          <div><button type="button" id="cc-robot-stop" class="danger">Safe stop</button></div>
+          <label>Expression<select id="cc-expression"><option>NEUTRAL</option><option>HAPPY</option><option>CURIOUS</option><option>LOVE</option><option>SLEEPY</option></select></label>
+          <div><button type="button" id="cc-expression-apply" class="secondary">Apply expression</button></div>
+          <label>LED colour<input id="cc-led" type="color" value="#1e88b4"></label>
+          <div><button type="button" id="cc-led-apply" class="secondary">Set LED</button> <button type="button" id="cc-led-off" class="secondary">LED off</button></div>
+        </div>
+      </section>
+      <section class="panel" id="cc-ai-panel"><h2>AI diagnostics</h2><p class="subtle">Per-turn metadata only (no message text): outcome, duration, attempts and tokens.</p>
+        <div id="cc-ai-summary" class="grid"><p class="empty">Connect to load AI diagnostics.</p></div>
+        <div id="cc-ai-turns" class="table-wrap" style="margin-top:12px"></div>
+      </section>
+    </div>
+    <div class="row">
+      <section class="panel" id="cc-modules-panel"><h2>Background modules</h2><p class="subtle">Start or stop background workers without restarting MistyCare.</p>
+        <div id="cc-modules" class="table-wrap"><p class="empty">Connect to load modules.</p></div>
+      </section>
+      <section class="panel" id="cc-detections-panel"><h2>Safety detection pipeline</h2><p class="subtle">Counts per detection type. Every recorded detection still needs human review; nothing is sent automatically.</p>
+        <div id="cc-detections" class="table-wrap"><p class="empty">Connect to load detection statistics.</p></div>
+      </section>
+    </div>
+    <div class="row">
+      <section class="panel" id="cc-voice-panel"><h2>Voice and ambient settings</h2>
+        <form id="cc-voice-form" class="form-grid">
+          <label>Speech rate<input name="speech_rate" type="number" min="0.5" max="2" step="0.1" value="1.0"></label>
+          <label>Pitch<input name="pitch" type="number" min="0.5" max="2" step="0.1" value="1.0"></label>
+          <label>Volume<input name="volume" type="number" min="0" max="100" step="1" value="80"></label>
+          <div><button type="submit">Save voice</button> <button type="button" id="cc-voice-stop" class="secondary">Stop speaking</button></div>
+        </form>
+        <form id="cc-ambient-form" class="form-grid" style="margin-top:12px">
+          <label><span><input name="enabled" type="checkbox" style="width:auto"> Ambient presence (silent)</span></label>
+          <label>Interval (seconds)<input name="interval_seconds" type="number" min="60" max="1800" step="30" value="300"></label>
+          <label><span><input name="allow_movement" type="checkbox" style="width:auto"> Allow tiny look-around turns</span></label>
+          <div><button type="submit">Save ambient</button></div>
+        </form>
+        <p id="cc-voice-state" class="subtle"></p>
+      </section>
+      <section class="panel" id="cc-reminder-panel"><h2>Reminder escalation and adherence</h2>
+        <form id="cc-escalation-form" class="form-grid">
+          <label><span><input name="enabled" type="checkbox" style="width:auto" checked> Repeat unacknowledged reminders</span></label>
+          <label>Repeat after (minutes)<input name="repeat_minutes" type="number" min="1" max="240" value="10"></label>
+          <label>Maximum repeats<input name="max_escalations" type="number" min="0" max="5" value="2"></label>
+          <div><button type="submit">Save escalation</button></div>
+        </form>
+        <h3>Medication adherence (last 30 days)</h3><p class="subtle">User-reported only; MistyCare does not verify medication intake.</p>
+        <div id="cc-adherence" class="table-wrap"><p class="empty">Connect to load adherence.</p></div>
+      </section>
+    </div>
+    <section class="panel" id="cc-audit-panel"><h2>API activity log</h2><p class="subtle">Metadata only: time, role, method, route, status and duration. Filter to investigate errors. Requires the administrator token.</p>
+      <div class="form-grid"><label>Status<select id="cc-audit-filter"><option value="">All</option><option value="2">2xx success</option><option value="4">4xx client errors</option><option value="5">5xx server errors</option></select></label></div>
+      <div id="cc-audit" class="table-wrap"><p class="empty">Connect to load API activity.</p></div>
+    </section>
   </main>
   <script>
     (() => {
@@ -132,6 +188,7 @@
         if(!response.ok) throw new Error(payload.detail||`Request failed (${response.status}).`);
         return payload;
       };
+      window.MistyCareDashboard=Object.freeze({api:(path,options)=>api(path,options),notice:(message,isError)=>setNotice(message,isError)});
       const showAiResponseMetrics=(result)=>{const usage=result.usage||{},details=[result.model?`model ${result.model}`:null,result.finish_reason?`finish ${result.finish_reason}`:null,`response ${String(result.response||"").length} chars`,Number.isInteger(result.provider_attempts)?`provider attempts ${result.provider_attempts}`:null,Number.isInteger(usage.prompt_tokens)?`prompt ${usage.prompt_tokens} tokens`:null,Number.isInteger(usage.completion_tokens)?`completion ${usage.completion_tokens} tokens`:null,Number.isInteger(usage.total_tokens)?`total ${usage.total_tokens} tokens`:null].filter(Boolean);document.getElementById("ai-response-metrics").textContent=`${new Date().toLocaleString()} · ${details.join(" · ")||"Processing metadata unavailable."}`;};
       document.getElementById("disconnect").addEventListener("click",()=>{document.getElementById("ai-response-metrics").textContent="Disconnected · no response metrics retained in this page session.";});
       document.getElementById("disconnect").addEventListener("click",()=>{document.getElementById("voice-activity-file").value="";document.getElementById("voice-activity-result").textContent="Disconnected · choose a WAV file to analyze.";});
@@ -219,8 +276,8 @@
       const restoreReadingSession=async()=>{if(!bearerToken||!readingSessionId)return;try{const summary=await api(`/api/v1/reading/sessions/${readingSessionId}`);if(summary.status==="ACTIVE"){document.getElementById("reading-session-state").textContent=`Restored active reading session ${readingSessionId} · ${summary.message_count} messages · ${summary.duration_seconds??0} seconds.`;}else{readingSessionId=null;persistReadingSessionId(null);document.getElementById("reading-session-state").textContent="Saved reading session is no longer active.";}}catch(_){document.getElementById("reading-session-state").textContent=`Saved reading session ${readingSessionId} could not be verified; it remains selected until replaced.`;}};
       async function refreshAll(){if(!bearerToken)return;try{const [health,reminders,reminderEvents,safety,safetyEscalations,reports,sessions,preferences,audit,diagnostics,quietHours,communicationStyle,topicPreferences,proactiveSettings,proactiveEvents,patrol,nightMonitoring]=await Promise.all([api("/api/v1/status"),api("/api/v1/reminders?limit=100&status=ACTIVE"),api("/api/v1/reminder-events?limit=100"),api("/api/v1/safety/events?limit=100"),api("/api/v1/safety/escalations?limit=100"),api("/api/v1/reports?limit=36"),api("/api/v1/sessions?limit=50"),api("/api/v1/preferences"),api("/api/v1/audit/data?limit=100"),api("/api/v1/diagnostics/events?limit=500"),api("/api/v1/settings/quiet-hours"),api("/api/v1/settings/communication-style"),api("/api/v1/settings/topic-preferences"),api("/api/v1/settings/proactive-engagement"),api("/api/v1/proactive-engagement/events?limit=50"),api("/api/v1/safety/patrol"),api("/api/v1/safety/night-monitoring/settings")]);await restoreReadingSession();const maintenanceEvents=await api("/api/v1/system/maintenance-events?limit=100");renderSystem(health);renderReminders(reminders.reminders||[]);renderReminderEvents(reminderEvents.events||[]);renderSafety(safety.events||[]);renderSafetyEscalations(safetyEscalations.escalations||[]);renderEscalationSelector(safetyEscalations.escalations||[]);renderPatrol(patrol);renderNightMonitoring(nightMonitoring);renderStoredReports(reports.reports||[]);renderSessions(sessions.sessions||[]);renderPreferences(preferences.preferences||[]);renderDataAudit(audit.events||[]);renderDiagnostics(diagnostics.events||[]);renderQuietHours(quietHours);renderCommunicationStyle(communicationStyle);renderTopicPreferences(topicPreferences);renderProactiveSettings(proactiveSettings);renderProactiveEvents(proactiveEvents.events||[]);renderMaintenanceEvents(maintenanceEvents.events||[]);setNotice("Dashboard refreshed.");}catch(e){setNotice(e.message,true);}}
       const renderStoredReports=(items)=>{const select=document.getElementById("stored-reports");select.replaceChildren();if(!items.length){const option=document.createElement("option");option.value="";option.textContent="No stored reports";select.appendChild(option);document.getElementById("load-report").disabled=true;return;}items.forEach((item)=>{const option=document.createElement("option");option.value=`${item.year}-${item.month}`;option.textContent=`${item.year}-${String(item.month).padStart(2,"0")}${item.includes_ai_summary?" · AI narrative":""}`;select.appendChild(option);});document.getElementById("load-report").disabled=false;};
-      document.getElementById("connect").addEventListener("click",async()=>{bearerToken=document.getElementById("token").value;document.getElementById("token").value="";if(!bearerToken){setNotice("Enter the backend token.",true);return;}await refreshAll();document.getElementById("refresh").disabled=false;document.getElementById("disconnect").disabled=false;if(voicePollTimer===null)voicePollTimer=window.setInterval(pollVoiceState,1000);});
-      document.getElementById("refresh").addEventListener("click",refreshAll);
+      document.getElementById("connect").addEventListener("click",async()=>{bearerToken=document.getElementById("token").value;document.getElementById("token").value="";if(!bearerToken){setNotice("Enter the backend token.",true);return;}await refreshAll();document.getElementById("refresh").disabled=false;document.getElementById("disconnect").disabled=false;if(voicePollTimer===null)voicePollTimer=window.setInterval(pollVoiceState,1000);window.dispatchEvent(new Event("mistycare:connected"));});
+      document.getElementById("refresh").addEventListener("click",async()=>{await refreshAll();window.dispatchEvent(new Event("mistycare:refresh"));});
       document.getElementById("night-monitoring-form").addEventListener("submit",async(event)=>{event.preventDefault();if(!bearerToken)return;const form=event.currentTarget;try{await api("/api/v1/safety/night-monitoring/settings",{method:"PUT",body:JSON.stringify({enabled:form.elements.enabled.checked,start_local:form.elements.start_local.value,end_local:form.elements.end_local.value,alert_on_movement:form.elements.alert_on_movement.checked,alert_on_presence:form.elements.alert_on_presence.checked})});await refreshAll();setNotice("Night-monitoring settings saved.");}catch(error){setNotice(error.message,true);}});
       const simulateNightObservation=async(type)=>{if(!bearerToken)return;try{const result=await api("/api/v1/safety/night-monitoring/simulate-observation",{method:"POST",body:JSON.stringify({observation_type:type,confidence:0.7,severity:"LOW"})});document.getElementById("night-monitoring-state").textContent=result.event?`Simulated ${type.toLowerCase()} recorded as safety event ${result.event.id}; operator review recommended: ${result.operator_attention_recommended}. No sensor was used.`:"No activity recorded.";setNotice("Simulated night observation recorded.");}catch(error){setNotice(error.message,true);}};
       document.getElementById("night-simulate-movement").addEventListener("click",()=>simulateNightObservation("MOVEMENT"));
@@ -257,6 +314,7 @@
       document.getElementById("reading-discuss").addEventListener("click",async()=>{if(!bearerToken){setNotice("Connect to the backend first.",true);return;}const question=document.getElementById("reading-question").value.trim();try{const result=await api("/api/v1/reading/discuss",{method:"POST",body:JSON.stringify({question,session_id:readingSessionId,speak_response:document.getElementById("reading-speak-answer").checked})});document.getElementById("reading-result").textContent=result.response||"Discussion turn completed.";showAiResponseMetrics(result);setNotice("Reading discussion response received.");}catch(error){setNotice(error.message,true);}});
       document.getElementById("diagnostic-module").addEventListener("change",applyDiagnosticFilters);
       document.getElementById("diagnostic-kind").addEventListener("change",applyDiagnosticFilters);
+      document.getElementById("disconnect").addEventListener("click",()=>{window.dispatchEvent(new Event("mistycare:disconnected"));});
       document.getElementById("disconnect").addEventListener("click",()=>{bearerToken="";if(voicePollTimer!==null){window.clearInterval(voicePollTimer);voicePollTimer=null;}currentReportPeriod=null;readingSessionId=null;persistReadingSessionId(null);diagnosticEvents=[];document.getElementById("diagnostic-module").value="";document.getElementById("diagnostic-kind").value="";for(const id of ["system","reminders","reminder-events","safety","safety-escalations","sessions","ai-session-summary","preferences","data-audit","diagnostics","report-summary","stored-reports","movement-state","copycat-state","reading-session-state","reading-result","presence-state","voice-state","communication-style-state","proactive-engagement-state","patrol-state"])document.getElementById(id).textContent="Disconnected.";document.getElementById("patrol-config").value='{"zones":[],"schedule":[]}';document.getElementById("voice-interrupt").disabled=true;const styleForm=document.getElementById("communication-style-form");styleForm.elements.enabled.checked=false;styleForm.elements.tone.value="WARM";styleForm.elements.verbosity.value="STANDARD";const proactiveForm=document.getElementById("proactive-engagement-form");proactiveForm.elements.enabled.checked=false;proactiveForm.elements.interval_minutes.value=240;proactiveForm.elements.daily_limit.value=2;proactiveForm.elements.start_local.value="10:00";proactiveForm.elements.end_local.value="20:00";document.getElementById("proactive-engagement-events").textContent="Disconnected.";document.getElementById("reading-text").value="";document.getElementById("reading-question").value="";document.getElementById("copycat-start").disabled=true;document.getElementById("copycat-inputs").querySelectorAll("button").forEach((button)=>button.disabled=true);for(const id of ["report-json","report-csv","report-pdf","load-report","refresh","disconnect"])document.getElementById(id).disabled=true;setNotice("Disconnected; token and displayed personal data cleared.");});
       document.getElementById("disconnect").addEventListener("click",()=>{document.getElementById("night-monitoring-state").textContent="Disconnected.";const nightForm=document.getElementById("night-monitoring-form");nightForm.elements.enabled.checked=false;nightForm.elements.start_local.value="22:00";nightForm.elements.end_local.value="07:00";nightForm.elements.alert_on_movement.checked=true;nightForm.elements.alert_on_presence.checked=true;});
       document.getElementById("disconnect").addEventListener("click",()=>{document.getElementById("topic-preferences-state").textContent="Disconnected.";const form=document.getElementById("topic-preferences-form");form.elements.enabled.checked=false;form.querySelectorAll('input[name="topics"]').forEach((input)=>{input.checked=false;});});
@@ -271,6 +329,100 @@
       document.getElementById("report-csv").addEventListener("click",()=>downloadReport("csv"));
       document.getElementById("report-pdf").addEventListener("click",()=>downloadReport("pdf"));
       document.getElementById("load-report").addEventListener("click",async()=>{if(!bearerToken)return;const value=document.getElementById("stored-reports").value;const [year,month]=value.split("-").map(Number);if(!year||!month)return;try{const report=await api(`/api/v1/reports/${year}/${month}`);currentReportPeriod={year,month};reportForm.elements.year.value=year;reportForm.elements.month.value=String(month);document.getElementById("report-json").disabled=false;document.getElementById("report-csv").disabled=false;document.getElementById("report-pdf").disabled=!pdfExportAvailable;const summary=report.interpretation.summary;const ai=report.interpretation.ai_summary;document.getElementById("report-summary").textContent=ai?`${summary}\n\nAI narrative: ${ai}`:summary;setNotice("Stored monthly report loaded.");}catch(error){setNotice(error.message,true);}});
+    })();
+  </script>
+  <script>
+    // Control centre (roadmap 10.2-10.7). Uses the page's authenticated API
+    // helper; all dynamic values are written with textContent (no HTML injection).
+    (() => {
+      const hub = window.MistyCareDashboard;
+      if (!hub) return;
+      const $ = (id) => document.getElementById(id);
+      const say = (message, isError = false) => hub.notice(message, isError);
+      let auditEntries = [];
+
+      const el = (tag, text, className) => { const node = document.createElement(tag); if (text !== undefined && text !== null) node.textContent = String(text); if (className) node.className = className; return node; };
+      const tiles = (container, pairs) => { container.replaceChildren(...pairs.map(([label, value]) => { const tile = el("div", null, "tile"); tile.append(el("strong", label), el("span", value ?? "—")); return tile; })); };
+      const table = (container, headers, rows, empty) => {
+        if (!rows.length) { container.replaceChildren(el("p", empty, "empty")); return; }
+        const t = el("table"), head = el("tr");
+        headers.forEach((h) => head.append(el("th", h)));
+        t.append(head);
+        rows.forEach((cells) => { const tr = el("tr"); cells.forEach((cell) => { const td = el("td"); if (cell instanceof Node) td.append(cell); else td.textContent = cell ?? "—"; tr.append(td); }); t.append(tr); });
+        container.replaceChildren(t);
+      };
+      const run = async (fn, ok) => { try { await fn(); if (ok) say(ok); } catch (error) { say(error.message, true); } };
+
+      const loadRobot = async () => {
+        const data = await hub.api("/api/v1/robot"), s = data.state || {};
+        const led = s.led_color || {};
+        tiles($("cc-robot"), [["Mode", s.mode], ["Connected", s.connected ? "yes" : "no"], ["Moving", s.moving ? "yes" : "no"], ["Expression", s.expression], ["LED", `${led.red ?? 0}, ${led.green ?? 0}, ${led.blue ?? 0}`], ["Speech", s.current_speech || "idle"], ["Routine", data.movement_routine ? data.movement_routine.status : "—"]]);
+      };
+      const loadAi = async () => {
+        const data = await hub.api("/api/v1/ai/diagnostics?limit=10"), sum = (data.engine || {}).turn_diagnostics || {}, proc = (data.response_processing || {}).statistics || {}, voice = data.voice_pipeline || {};
+        tiles($("cc-ai-summary"), [["Provider", data.provider ? `${data.provider.model} · ${data.provider.initialized ? "ready" : "not ready"}` : "unavailable"], ["Turns", sum.turns], ["Success rate", sum.success_rate === null || sum.success_rate === undefined ? "—" : `${Math.round(sum.success_rate * 100)}%`], ["Avg duration", sum.average_duration_ms ? `${sum.average_duration_ms} ms` : "—"], ["Avg tokens", sum.average_total_tokens], ["Retried turns", sum.retried_turns], ["Responses adjusted", proc.adjusted], ["Responses rejected", proc.rejected], ["Voice turns", voice.interactions]]);
+        table($("cc-ai-turns"), ["Time", "Outcome", "Reason", "ms", "Attempts", "Tokens"], (data.recent_turns || []).map((t) => [new Date(t.timestamp).toLocaleTimeString(), el("span", t.outcome, `badge ${t.outcome === "SUCCESS" ? "HEALTHY" : "ERROR"}`), t.reason, t.duration_ms, t.provider_attempts, t.total_tokens]), "No conversation turns yet.");
+      };
+      const loadModules = async () => {
+        const data = await hub.api("/api/v1/system/modules");
+        table($("cc-modules"), ["Module", "State", "Action"], Object.entries(data.modules || {}).map(([name, m]) => {
+          const button = el("button", m.running ? "Stop" : "Start", m.running ? "danger" : "");
+          button.type = "button"; button.disabled = !m.available;
+          button.addEventListener("click", () => run(async () => { await hub.api(`/api/v1/system/modules/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ action: m.running ? "stop" : "start" }) }); await loadModules(); }, `${name} ${m.running ? "stopped" : "started"}.`));
+          return [name.replaceAll("_", " "), el("span", m.running ? "RUNNING" : "STOPPED", `badge ${m.running ? "HEALTHY" : "WARNING"}`), button];
+        }), "No controllable modules.");
+      };
+      const loadDetections = async () => {
+        const data = await hub.api("/api/v1/safety/detections/status"), stats = data.statistics || {};
+        table($("cc-detections"), ["Type", "Received", "Recorded", "Low confidence", "Awaiting confirmation", "Duplicates suppressed"], Object.keys(data.profiles || {}).map((type) => { const s = stats[type] || {}; return [type.replaceAll("_", " ").toLowerCase(), s.received || 0, s.recorded || 0, s.ignored_low_confidence || 0, s.pending_confirmation || 0, s.suppressed_duplicate || 0]; }), "No detection types configured.");
+      };
+      const loadSettings = async () => {
+        const settings = (await hub.api("/api/v1/settings")).settings || {};
+        const voice = settings.voice || {}, ambient = settings.ambient_presence || {}, esc = settings.reminder_escalation || {};
+        const vf = $("cc-voice-form").elements; vf.speech_rate.value = voice.speech_rate ?? 1; vf.pitch.value = voice.pitch ?? 1; vf.volume.value = voice.volume ?? 80;
+        const af = $("cc-ambient-form").elements; af.enabled.checked = !!ambient.enabled; af.interval_seconds.value = ambient.interval_seconds ?? 300; af.allow_movement.checked = !!ambient.allow_movement;
+        const ef = $("cc-escalation-form").elements; ef.enabled.checked = esc.enabled !== false; ef.repeat_minutes.value = esc.repeat_minutes ?? 10; ef.max_escalations.value = esc.max_escalations ?? 2;
+        $("cc-voice-state").textContent = `Robot mode: ${settings.robot_mode || "unknown"}.`;
+      };
+      const loadAdherence = async () => {
+        const data = await hub.api("/api/v1/reminders/adherence?days=30");
+        table($("cc-adherence"), ["Medication", "Taken", "Skipped", "Uncertain", "Missed"], (data.reminders || []).map((r) => [r.title, r.TAKEN, r.SKIPPED, r.UNCERTAIN, r.MISSED]), "No medication reminder activity in the last 30 days.");
+      };
+      const renderAudit = () => {
+        const filter = $("cc-audit-filter").value;
+        const rows = auditEntries.filter((e) => !filter || String(e.status_code).startsWith(filter)).slice(0, 100);
+        table($("cc-audit"), ["Time", "Role", "Method", "Route", "Status", "ms"], rows.map((e) => [new Date(e.timestamp).toLocaleTimeString(), e.role, e.method, e.route, el("span", e.status_code, `badge ${e.status_code < 400 ? "HEALTHY" : e.status_code < 500 ? "WARNING" : "ERROR"}`), e.duration_ms]), "No matching API calls.");
+      };
+      const loadAudit = async () => {
+        try { auditEntries = (await hub.api("/api/v1/system/api-audit?limit=300")).entries || []; renderAudit(); }
+        catch (error) { $("cc-audit").replaceChildren(el("p", error.message, "empty")); }
+      };
+
+      const refresh = async () => {
+        const results = await Promise.allSettled([loadRobot(), loadAi(), loadModules(), loadDetections(), loadSettings(), loadAdherence(), loadAudit()]);
+        const failed = results.filter((r) => r.status === "rejected");
+        if (failed.length) say(`Control centre: ${failed[0].reason.message}`, true);
+      };
+      const clear = () => {
+        auditEntries = [];
+        for (const id of ["cc-robot", "cc-ai-summary", "cc-ai-turns", "cc-modules", "cc-detections", "cc-adherence", "cc-audit"]) $(id).replaceChildren(el("p", "Disconnected.", "empty"));
+        $("cc-voice-state").textContent = "";
+      };
+
+      $("cc-robot-stop").addEventListener("click", () => run(async () => { await hub.api("/api/v1/robot/stop", { method: "POST" }); await loadRobot(); }, "Robot returned to a safe state."));
+      $("cc-expression-apply").addEventListener("click", () => run(async () => { await hub.api("/api/v1/robot/expression", { method: "POST", body: JSON.stringify({ expression: $("cc-expression").value }) }); await loadRobot(); }, "Expression applied."));
+      const setLed = (hex) => run(async () => { const n = parseInt(hex.slice(1), 16); await hub.api("/api/v1/robot/led", { method: "POST", body: JSON.stringify({ red: (n >> 16) & 255, green: (n >> 8) & 255, blue: n & 255 }) }); await loadRobot(); }, "LED updated.");
+      $("cc-led-apply").addEventListener("click", () => setLed($("cc-led").value));
+      $("cc-led-off").addEventListener("click", () => setLed("#000000"));
+      $("cc-voice-stop").addEventListener("click", () => run(() => hub.api("/api/v1/voice/stop", { method: "POST" }), "Speech stopped."));
+      $("cc-voice-form").addEventListener("submit", (event) => { event.preventDefault(); const f = event.target.elements; run(() => hub.api("/api/v1/voice/settings", { method: "PUT", body: JSON.stringify({ speech_rate: Number(f.speech_rate.value), pitch: Number(f.pitch.value), volume: Number(f.volume.value) }) }), "Voice settings saved."); });
+      $("cc-ambient-form").addEventListener("submit", (event) => { event.preventDefault(); const f = event.target.elements; run(() => hub.api("/api/v1/companion/ambient", { method: "PUT", body: JSON.stringify({ enabled: f.enabled.checked, interval_seconds: Number(f.interval_seconds.value), allow_movement: f.allow_movement.checked }) }), "Ambient presence saved."); });
+      $("cc-escalation-form").addEventListener("submit", (event) => { event.preventDefault(); const f = event.target.elements; run(() => hub.api("/api/v1/reminders/escalation", { method: "PUT", body: JSON.stringify({ enabled: f.enabled.checked, repeat_minutes: Number(f.repeat_minutes.value), max_escalations: Number(f.max_escalations.value) }) }), "Reminder escalation saved."); });
+      $("cc-audit-filter").addEventListener("change", renderAudit);
+
+      window.addEventListener("mistycare:connected", refresh);
+      window.addEventListener("mistycare:refresh", refresh);
+      window.addEventListener("mistycare:disconnected", clear);
     })();
   </script>
 </body>

@@ -323,6 +323,16 @@ def _service_result(result):
     raise HTTPException(status_code=code, detail=detail)
 
 
+class RobotExpressionRequest(APIRequest):
+    expression: Literal["NEUTRAL", "HAPPY", "LOVE", "SLEEPY", "CURIOUS"]
+
+
+class RobotLedRequest(APIRequest):
+    red: int = Field(ge=0, le=255)
+    green: int = Field(ge=0, le=255)
+    blue: int = Field(ge=0, le=255)
+
+
 class ModuleControlRequest(APIRequest):
     action: Literal["start", "stop"]
 
@@ -432,6 +442,74 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
         if runtime_app is None or not runtime_app.running:
             raise HTTPException(status_code=503, detail="MistyCare runtime is not initialized.")
         return {"success": True, "settings": runtime_app.get_settings_overview()}
+
+    # ------------------------------------------------------------------
+    # 10.2 Robot dashboard, 10.3 AI dashboard
+    # ------------------------------------------------------------------
+
+    def _robot(request):
+        runtime_app = request.app.state.runtime
+        if runtime_app is None or not runtime_app.running or runtime_app.robot is None:
+            raise HTTPException(status_code=503, detail="Robot is unavailable.")
+        return runtime_app.robot
+
+    @app.get("/api/v1/robot", dependencies=[Depends(require_access_token)])
+    def get_robot_state(request: Request):
+        robot = _robot(request)
+        movements = request.app.state.runtime.services.get("movements")
+        return {
+            "success": True,
+            "state": robot.get_status(),
+            "movement_routine": movements.get_status() if movements is not None else None,
+            "commands": ["stop", "expression", "led"],
+        }
+
+    @app.post("/api/v1/robot/stop", dependencies=[Depends(require_admin)])
+    def robot_safe_stop(request: Request):
+        """Safe state: stop routines and motion, stop speech, LED off, neutral face."""
+        robot = _robot(request)
+        services = request.app.state.runtime.services
+        results = {}
+        movements = services.get("movements")
+        if movements is not None:
+            results["movement_routine"] = movements.stop().get("success") is True
+        results["motion"] = robot.stop() is True
+        speech = services.get("speech_output")
+        if speech is not None:
+            results["speech"] = speech.stop().get("success") is True
+        results["led"] = robot.set_led(0, 0, 0) is True
+        results["expression"] = robot.set_expression("NEUTRAL") is True
+        return {"success": results["motion"], "results": results, "state": robot.get_status()}
+
+    @app.post("/api/v1/robot/expression", dependencies=[Depends(require_admin)])
+    def set_robot_expression(payload: RobotExpressionRequest, request: Request):
+        robot = _robot(request)
+        if robot.set_expression(payload.expression) is not True:
+            raise HTTPException(status_code=409, detail="Robot did not accept the expression.")
+        return {"success": True, "state": robot.get_status()}
+
+    @app.post("/api/v1/robot/led", dependencies=[Depends(require_admin)])
+    def set_robot_led(payload: RobotLedRequest, request: Request):
+        robot = _robot(request)
+        if robot.set_led(payload.red, payload.green, payload.blue) is not True:
+            raise HTTPException(status_code=409, detail="Robot did not accept the LED colour.")
+        return {"success": True, "state": robot.get_status()}
+
+    @app.get("/api/v1/ai/diagnostics", dependencies=[Depends(require_access_token)])
+    def get_ai_diagnostics(request: Request, limit: int = Query(default=20, ge=1, le=100)):
+        runtime_app = request.app.state.runtime
+        if runtime_app is None or not runtime_app.running:
+            raise HTTPException(status_code=503, detail="MistyCare runtime is not initialized.")
+        engine = runtime_app.conversation_engine
+        voice = runtime_app.services.get("voice_pipeline")
+        return {
+            "success": True,
+            "engine": engine.get_status() if engine is not None else None,
+            "recent_turns": engine.get_turn_diagnostics(limit) if engine is not None else [],
+            "response_processing": engine.response_processor.get_status() if engine is not None else None,
+            "provider": runtime_app.deepseek_client.get_status() if runtime_app.deepseek_client else None,
+            "voice_pipeline": voice.get_metrics_summary() if voice is not None else None,
+        }
 
     @app.get("/api/v1/system/security", dependencies=[Depends(require_admin)])
     def get_security_status(request: Request):
