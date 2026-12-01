@@ -51,6 +51,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | New `test_safety_manual` (3.1–3.13) plus the full suite | All 39 offline tests pass. |
 | 2026-12-01 | New `test_backend_api_manual` (9.1–9.7) plus the full suite | All 40 offline tests pass. |
 | 2026-12-01 | New `test_dashboard_manual` (10.x) plus the full suite; dashboard checked by hand in a browser | All 41 offline tests pass. |
+| 2026-12-01 | New `test_reports_manual` (6.1–6.7) plus the full suite | All 42 offline tests pass. |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
@@ -67,8 +68,9 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 - **Completed:** Phase 8 Safety & Security Sentinel (section 3) ✅ 2026-12-01 (software logic; sensors are hardware-dependent)
 - **Completed:** Phase 9 Backend, API & Control (section 9) ✅ 2026-12-01
 - **Completed:** Phase 10 Monitoring dashboard (section 10) ✅ 2026-12-01
-- **Current task:** Phase 11: Monthly reports (section 6)
-- **Next:** Phase 13 testing and deployment items, then Phase 12 (real Misty hardware, needs the robot)
+- **Completed:** Phase 11 Monthly reports (section 6) ✅ 2026-12-01 (PDF waits on the `reportlab` install)
+- **Current task:** Phase 13 testing, validation and deployment (13.2–13.6, 13.8)
+- **Then:** Phase 12 real Misty hardware (🤖, needs the robot and the owner's authorization)
 
 ---
 
@@ -182,13 +184,14 @@ The result is a NEEDS_REVIEW event that includes the detector's limitation. It n
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 6.1 | Wellness trend report | 🔷 | Aggregates only; no medical conclusions. |
-| 6.2 | Safety audit report | 🔷 | |
-| 6.3 | Interaction quality report | 🔷 | Counts and durations only. |
-| 6.4 | Maintenance & uptime report | 🔷 | Runtime sessions and backup events. |
-| 6.5 | Home activity heatmap | 🔷 (partial) | Hourly time counts only. Spatial heatmap is 🤖. |
-| 6.6 | Natural language summary | 🔷 | Local narrative, plus an opt-in DeepSeek narrative built from aggregates only. |
-| 6.7 | Report generation & export | 🔷 | JSON and CSV export. PDF export needs optional `reportlab` and has never been rendered. |
+| 6.1 | Wellness trend report | ✅ 2026-12-01 | Interaction and reminder counts, comparison with the previous full month (now also active days and missed medication). **New:** medication missed and escalation counts. No medical or psychological conclusions. |
+| 6.2 | Safety audit report | ✅ 2026-12-01 | Totals by type, severity and current status, plus audit actions. No event details. |
+| 6.3 | Interaction quality report | ✅ 2026-12-01 | Conversations, messages, session durations. **New:** active days, average messages per conversation, user turns without a reply, busiest local hour. |
+| 6.4 | Maintenance & uptime report | ✅ 2026-12-01 | Runtime intervals and backup history. **New:** module errors and degraded-status reports per module, taken from diagnostics. |
+| 6.5 | Home activity heatmap | ✅ 2026-12-01 (time) / 🤖 (spatial) | **New:** weekday × hour grid in **local time** (it used to be UTC hours only, which was 8 hours off for Malaysia), with a "not occupancy" note. Spatial (room) heatmaps need location sensing (🤖). |
+| 6.6 | Natural language summary | ✅ 2026-12-01 | Local narrative plus an opt-in DeepSeek narrative from aggregates only. **New:** summary validation (`validate_ai_summary`). The AI text is discarded if it contains any number not in the report, or wording that implies a diagnosis, an emotional state, a confirmed emergency or verified medication intake. |
+| 6.7 | Report generation & export | ✅ 2026-12-01 (JSON/CSV) / ⛔ PDF | Generation, storage, history, retrieval, JSON and CSV export. **PDF is blocked on the owner:** it needs `pip install -r requirements-reporting.txt` (`reportlab`), and the test renders and checks the PDF automatically once it is installed. |
+| | Test | | `tests/test_reports_manual.py` (seeds a known month and checks every section, privacy and AI validation). |
 
 # 7. Branch 6: Speech & Voice Intelligence
 
@@ -261,7 +264,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 13.1 | Unit testing | 🔶 | 41 offline manual tests cover 2.1–2.8, 3, 4, 5, 7, 9 and 10. Codex-written modules have none. |
+| 13.1 | Unit testing | 🔶 | 42 offline manual tests cover 2.1–2.8, 3, 4, 5, 6, 7, 9 and 10. Codex-written modules have none. |
 | 13.2 | Integration testing | ⬜ | |
 | 13.3 | System testing | 🔶 | The bootstrap suite covers start-up, shutdown and initialization failure. |
 | 13.4 | Simulation testing | ⬜ | |
@@ -286,7 +289,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 8 | Safety & security sentinel | 3 | ✅ logic / 🤖 sensors |
 | 9 | Backend & API | 9 | ✅ |
 | 10 | Monitoring dashboard | 10 | ✅ |
-| 11 | Monthly report engine | 6 | 🔷 |
+| 11 | Monthly report engine | 6 | ✅ (PDF pending install) |
 | 12 | Real Misty hardware | 8 | 🤖 |
 | 13 | Testing, validation, deployment | 13 | 🔶 continuous |
 | 14 | Gen 2 hardware | 11 | ✖ out of scope |

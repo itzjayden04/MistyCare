@@ -62,7 +62,8 @@ class MonthlyReportService:
                     "limitations": [
                         "Recorded interactions are activity counts and do not measure wellness or diagnose a condition.",
                         "Safety observations are not confirmed emergencies unless explicitly reviewed; report totals do not establish that a threat occurred.",
-                        "Hourly activity bins count recorded events and do not establish occupancy or physical presence.",
+                        "Hourly activity bins and the weekday heatmap count recorded events and do not establish occupancy or physical presence.",
+                        "Medication figures are user-reported acknowledgements; MistyCare does not verify intake.",
                         "Uptime includes only recorded running intervals; interrupted intervals have unknown end times.",
                         "Maintenance history includes database backup attempts only; other maintenance actions are not tracked.",
                     ],
@@ -72,8 +73,11 @@ class MonthlyReportService:
             if include_ai_summary and self.ai_client is not None:
                 ai_summary = self._generate_aggregate_summary(payload)
                 if ai_summary:
-                    payload["interpretation"]["ai_summary"] = ai_summary
-                    payload["interpretation"]["ai_summary_generated"] = True
+                    validation = self.validate_ai_summary(ai_summary, payload)
+                    payload["interpretation"]["ai_summary_validation"] = validation
+                    if validation["valid"]:
+                        payload["interpretation"]["ai_summary"] = ai_summary
+                        payload["interpretation"]["ai_summary_generated"] = True
 
             encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
             stored = self.repository.save(year, month, encoded, payload["interpretation"]["ai_summary_generated"])
@@ -172,6 +176,53 @@ class MonthlyReportService:
             )
             return None
 
+    # Words that would turn activity counts into unsupported conclusions (6.1, 6.6).
+    FORBIDDEN_TERMS = (
+        "diagnos", "depress", "dementia", "anxiety disorder", "lonely", "loneliness", "declin",
+        "deteriorat", "unwell", "wellbeing improved", "well-being improved",
+        "emergency occurred", "confirmed emergency", "intruder", "took their medication",
+        "took his medication", "took her medication", "medication was taken", "occupan",
+    )
+
+    @classmethod
+    def validate_ai_summary(cls, summary, payload):
+        """Check an AI narrative against the report before accepting it (6.6).
+
+        Every number must come from the report, and wording that implies a
+        diagnosis, emotional state, confirmed emergency or verified medication
+        intake is rejected.
+        """
+        import re
+        lowered = summary.lower()
+        problems = [f"unsupported wording: {term}" for term in cls.FORBIDDEN_TERMS if term in lowered]
+        allowed = set()
+
+        def collect(value):
+            if isinstance(value, bool):
+                return
+            if isinstance(value, (int, float)):
+                allowed.add(round(float(value), 1))
+                allowed.add(float(int(value)))
+            elif isinstance(value, dict):
+                for item in value.values():
+                    collect(item)
+            elif isinstance(value, list):
+                for item in value:
+                    collect(item)
+
+        collect(payload["metrics"])
+        collect(payload.get("comparison_to_previous_month"))
+        period = payload["period"]
+        allowed.update({float(period["year"]), float(period["month"]), 0.0, 1.0, 24.0, 100.0})
+        busiest = (payload["metrics"].get("engagement") or {}).get("busiest_local_hour")
+        if busiest:
+            allowed.add(float(int(busiest[:2])))
+        for token in re.findall(r"(?<![\w.])-?\d+(?:[.,]\d+)?", summary):
+            number = float(token.replace(",", ""))
+            if round(number, 1) not in allowed and float(int(number)) not in allowed:
+                problems.append(f"number not in report: {token}")
+        return {"valid": not problems, "problems": problems[:10]}
+
     def _comparison(self, year, month, current_metrics):
         previous_year, previous_month = (year - 1, 12) if month == 1 else (year, month - 1)
         previous_start = datetime(previous_year, previous_month, 1, tzinfo=timezone.utc)
@@ -182,6 +233,8 @@ class MonthlyReportService:
             "message_count": "message_count",
             "safety_observations": "safety_observations.total",
             "reminder_lifecycle_events": "reminders.lifecycle_events",
+            "active_days": "engagement.active_days",
+            "medication_missed": "reminders.medication_missed",
         }
         values = {}
         for output, source in fields.items():
@@ -210,7 +263,9 @@ class MonthlyReportService:
             f"{metrics['message_count']} messages {count_word}. "
             f"{metrics['safety_observations']['total']} safety observations were recorded for review; "
             "these counts do not confirm emergencies or describe a person's well-being. "
-            f"{metrics['reminders']['created']} reminders were created. "
+            f"{metrics['reminders']['created']} reminders were created"
+            f" and {metrics['reminders']['medication_missed']} medication reminders passed without a reported response. "
+            f"Conversation happened on {metrics['engagement']['active_days']} different days. "
             f"{metrics['runtime_uptime']['known_uptime_seconds']} seconds of runtime were observed in recorded intervals; "
             "interrupted runtime intervals have unknown end times."
         )
