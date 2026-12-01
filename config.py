@@ -72,6 +72,9 @@ class Config:
         "127.0.0.1"
     )
 
+    # Safety cap for real-robot driving, as a percent of Misty's top speed.
+    MISTY_MAX_SPEED_PERCENT = float(os.getenv("MISTY_MAX_SPEED_PERCENT", "20"))
+
     MISTY_PORT = int(
         os.getenv(
             "MISTY_PORT",

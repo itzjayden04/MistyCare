@@ -1,0 +1,68 @@
+"""Step-by-step check of the REAL Misty 2 (roadmap 13.7). Not part of the offline suite.
+
+Run from the project folder, with Misty on the same Wi-Fi and MISTY_IP in .env:
+    python -m tests.hardware_misty_manual read      # read-only: connection, battery, version
+    python -m tests.hardware_misty_manual visual    # LED colours + face expressions, then back to neutral
+    python -m tests.hardware_misty_manual speech    # Misty says one short sentence; volume/stop tested
+    python -m tests.hardware_misty_manual move --i-am-watching
+        # tiny left/right turns at the capped speed. Clear the floor around Misty first.
+"""
+
+import sys
+import time
+
+from config import Config
+from robot.misty_real import MistyRealRobot
+
+
+def step(label, ok):
+    print(f"  {'OK  ' if ok else 'FAIL'} {label}")
+    return ok
+
+
+def main():
+    stage = sys.argv[1] if len(sys.argv) > 1 else "read"
+    robot = MistyRealRobot(Config.MISTY_IP, Config.MISTY_PORT, Config.MISTY_MAX_SPEED_PERCENT)
+    print(f"Misty at {Config.MISTY_IP} - stage: {stage}")
+    results = [step("connect (GET /api/device)", robot.connect())]
+    if not results[0]:
+        raise SystemExit("Cannot reach Misty. Check MISTY_IP and that both are on the same Wi-Fi.")
+    status = robot.get_status()
+    print(f"  robot version {status['robot_version']}, battery {status['battery']}")
+
+    try:
+        if stage == "visual":
+            for colour in ((0, 120, 255), (0, 200, 80), (255, 140, 0)):
+                results.append(step(f"LED {colour}", robot.set_led(*colour)))
+                time.sleep(1.0)
+            for face in ("HAPPY", "CURIOUS", "LOVE", "SLEEPY", "NEUTRAL"):
+                results.append(step(f"expression {face}", robot.set_expression(face)))
+                time.sleep(1.5)
+            results.append(step("LED off", robot.set_led(0, 0, 0)))
+        elif stage == "speech":
+            results.append(step("volume 60", robot.set_voice(1.0, 1.0, 60)))
+            results.append(step("speak", robot.speak("Hello! I am Misty, connected to MistyCare.")))
+            time.sleep(4)
+            results.append(step("speak then stop", robot.speak("This sentence should be cut short. One two three four five six.")))
+            time.sleep(1.2)
+            results.append(step("stop speaking", robot.stop_speaking()))
+        elif stage == "move":
+            if "--i-am-watching" not in sys.argv:
+                raise SystemExit("Movement needs --i-am-watching. Clear the area around Misty first.")
+            print(f"  speed cap {robot.max_speed_percent}% ; each command auto-stops on Misty after 1.5 s")
+            for label, angular in (("turn left", 0.5), ("turn right", -0.5)):
+                results.append(step(label, robot.move(0.0, angular)))
+                time.sleep(0.8)
+                results.append(step("stop", robot.stop()))
+                time.sleep(0.5)
+        elif stage != "read":
+            raise SystemExit("Stage must be read, visual, speech or move.")
+    finally:
+        robot.stop()  # always leave Misty stopped
+    passed = sum(results)
+    print(f"\n{passed}/{len(results)} steps OK")
+    raise SystemExit(0 if passed == len(results) else 1)
+
+
+if __name__ == "__main__":
+    main()

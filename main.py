@@ -13,6 +13,7 @@ from monitoring.system_monitor import SystemMonitor
 from monitoring.runtime_history import RuntimeHistoryService
 
 from robot import MistySimulation, CompanionMovementService, CopycatMovementGame
+from robot.misty_real import MistyRealRobot
 from database import DatabaseManager
 from database.backup_service import DatabaseBackupService
 from database.diagnostic_event_repository import DiagnosticEventRepository
@@ -138,17 +139,26 @@ class MistyCareApplication:
 
         elif robot_mode == "REAL":
 
-            logger.warning(
-                "Real robot mode is not implemented yet."
+            # Phase 12: real Misty 2 over its local REST API.
+            self.robot = MistyRealRobot(
+                Config.MISTY_IP,
+                port=Config.MISTY_PORT,
+                max_speed_percent=Config.MISTY_MAX_SPEED_PERCENT,
             )
-
+            if not self.robot.connect():
+                logger.error("Could not connect to Misty 2 at the configured MISTY_IP.")
+                self.system_monitor.register_module(
+                    module_name="Robot",
+                    status="UNHEALTHY",
+                    message="Misty 2 is unreachable; check MISTY_IP and Wi-Fi.",
+                )
+                self.robot = None
+                return False
             self.system_monitor.register_module(
                 module_name="Robot",
-                status="WARNING",
-                message="Real robot integration is not implemented."
+                status="HEALTHY",
+                message="Connected to the real Misty 2.",
             )
-
-            return False
 
         else:
 

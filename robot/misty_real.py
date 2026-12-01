@@ -1,0 +1,225 @@
+# ==========================================
+# MISTYCARE - REAL MISTY 2 ROBOT ADAPTER
+# Roadmap 8.1 - 8.8 (Phase 12)
+# ==========================================
+
+"""Drive a real Misty 2 through its local REST API.
+
+Implements the same RobotInterface as MistySimulation, so every MistyCare
+service works unchanged (8.8). Safety rules (12.5):
+
+- Movement speed is capped (MISTY_MAX_SPEED_PERCENT, default 20 %).
+- Every drive command is time-limited on the robot itself (/api/drive/time),
+  so Misty stops even if MistyCare crashes before sending stop.
+- stop() and disconnect() always send /api/drive/stop.
+- Status never exposes Wi-Fi keys, network IDs or serial numbers.
+"""
+
+import math
+import threading
+
+import requests
+
+from monitoring.error_handler import handle_error
+from monitoring.logger import setup_logger
+from robot.robot_interface import RobotInterface
+
+logger = setup_logger("MistyCare.MistyReal")
+
+
+class MistyRealRobot(RobotInterface):
+
+    EXPRESSION_IMAGES = {
+        "NEUTRAL": "e_DefaultContent.jpg",
+        "HAPPY": "e_Joy.jpg",
+        "LOVE": "e_Love.jpg",
+        "SLEEPY": "e_Sleepy.jpg",
+        "CURIOUS": "e_ContentLeft.jpg",
+    }
+    DRIVE_TIME_LIMIT_MS = 1500
+    TIMEOUT_SECONDS = 5
+
+    def __init__(self, ip, port=80, max_speed_percent=20, session=None):
+        if not isinstance(ip, str) or not ip.strip():
+            raise ValueError("Misty IP address is required.")
+        if not isinstance(max_speed_percent, (int, float)) or not 1 <= max_speed_percent <= 100:
+            raise ValueError("max_speed_percent must be from 1 to 100.")
+        self.base_url = f"http://{ip.strip()}:{int(port)}"
+        self.max_speed_percent = float(max_speed_percent)
+        self.session = session or requests.Session()
+        self._lock = threading.Lock()
+        self.connected = False
+        self.moving = False
+        self.current_speech = None
+        self.expression = None
+        self.led_color = {"red": 0, "green": 0, "blue": 0}
+        self.voice = {"speech_rate": 1.0, "pitch": 1.0, "volume": 80}
+        self.device = {}
+        self.last_error = None
+
+    # ------------------------------------------------------------------
+    # HTTP helpers (8.2)
+    # ------------------------------------------------------------------
+
+    def _request(self, method, path, payload=None):
+        """Return the API "result" value, or None on any failure (logged, not raised)."""
+        try:
+            response = self.session.request(method, self.base_url + path, json=payload,
+                                            timeout=self.TIMEOUT_SECONDS)
+            response.raise_for_status()
+            body = response.json()
+            if isinstance(body, dict) and str(body.get("status", "Success")).lower() not in ("success", ""):
+                raise RuntimeError("Misty API reported a failure.")
+            self.last_error = None
+            return body.get("result") if isinstance(body, dict) else body
+        except Exception as exc:
+            self.last_error = type(exc).__name__
+            handle_error("MistyReal", RuntimeError(f"Misty API call failed: {method} {path}"))
+            return None
+
+    def _ok(self, method, path, payload=None):
+        result = self._request(method, path, payload)
+        return result is True or (result is not None and result is not False)
+
+    # ------------------------------------------------------------------
+    # Connection (8.1)
+    # ------------------------------------------------------------------
+
+    def connect(self) -> bool:
+        device = self._request("GET", "/api/device")
+        if not isinstance(device, dict):
+            self.connected = False
+            return False
+        self.device = {
+            "robot_version": device.get("robotVersion"),
+            "sensory_service_version": device.get("sensoryServiceAppVersion"),
+            "ip_address": device.get("ipAddress"),
+        }
+        self.connected = True
+        logger.info("Connected to Misty 2. Robot version: %s", self.device.get("robot_version"))
+        return True
+
+    def disconnect(self) -> bool:
+        if self.connected:
+            self.stop()
+        self.connected = False
+        return True
+
+    def reconnect(self) -> bool:
+        self.connected = False
+        return self.connect()
+
+    # ------------------------------------------------------------------
+    # Movement (8.3)
+    # ------------------------------------------------------------------
+
+    def move(self, linear_velocity: float, angular_velocity: float) -> bool:
+        if not self.connected:
+            return False
+        for value in (linear_velocity, angular_velocity):
+            if (not isinstance(value, (int, float)) or isinstance(value, bool)
+                    or not math.isfinite(value) or not -1.0 <= value <= 1.0):
+                logger.warning("Rejected unsafe movement command.")
+                return False
+        payload = {
+            "LinearVelocity": round(linear_velocity * self.max_speed_percent, 1),
+            "AngularVelocity": round(angular_velocity * self.max_speed_percent, 1),
+            "TimeMs": self.DRIVE_TIME_LIMIT_MS,
+        }
+        ok = self._ok("POST", "/api/drive/time", payload)
+        self.moving = ok and (linear_velocity != 0 or angular_velocity != 0)
+        return ok
+
+    def stop(self) -> bool:
+        ok = self._ok("POST", "/api/drive/stop")
+        if ok:
+            self.moving = False
+        return ok
+
+    # ------------------------------------------------------------------
+    # Speech (8.4)
+    # ------------------------------------------------------------------
+
+    def speak(self, text: str) -> bool:
+        if not self.connected or not isinstance(text, str) or not text.strip():
+            return False
+        payload = {"Text": text.strip(), "Flush": True,
+                   "Pitch": self.voice["pitch"], "SpeechRate": self.voice["speech_rate"]}
+        ok = self._ok("POST", "/api/tts/speak", payload)
+        self.current_speech = "OUTPUT_REQUESTED" if ok else self.current_speech
+        return ok
+
+    def stop_speaking(self) -> bool:
+        if not self.connected:
+            return False
+        ok = self._ok("POST", "/api/tts/stop")
+        if ok:
+            self.current_speech = "STOPPED"
+        return ok
+
+    def set_voice(self, speech_rate: float, pitch: float, volume: int) -> bool:
+        if not self.connected:
+            return False
+        if not self._ok("POST", "/api/audio/volume", {"Volume": int(volume)}):
+            return False
+        self.voice = {"speech_rate": float(speech_rate), "pitch": float(pitch), "volume": int(volume)}
+        return True
+
+    # ------------------------------------------------------------------
+    # LED and expressions (8.5)
+    # ------------------------------------------------------------------
+
+    def set_led(self, red: int, green: int, blue: int) -> bool:
+        if not self.connected:
+            return False
+        values = (red, green, blue)
+        if any(not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 255 for v in values):
+            return False
+        ok = self._ok("POST", "/api/led", {"red": red, "green": green, "blue": blue})
+        if ok:
+            self.led_color = {"red": red, "green": green, "blue": blue}
+        return ok
+
+    def set_expression(self, expression: str) -> bool:
+        if not self.connected or not isinstance(expression, str):
+            return False
+        image = self.EXPRESSION_IMAGES.get(expression.strip().upper())
+        if image is None:
+            return False
+        ok = self._ok("POST", "/api/images/display", {"FileName": image})
+        if ok:
+            self.expression = expression.strip().upper()
+        return ok
+
+    # ------------------------------------------------------------------
+    # State monitoring (8.7)
+    # ------------------------------------------------------------------
+
+    def get_battery(self):
+        battery = self._request("GET", "/api/battery") if self.connected else None
+        if not isinstance(battery, dict):
+            return None
+        percent = battery.get("chargePercent")
+        return {
+            "charge_percent": round(percent * 100) if isinstance(percent, (int, float)) else None,
+            "is_charging": battery.get("isCharging"),
+            "state": battery.get("state"),
+            "health_percent": round(battery["healthPercent"] * 100)
+            if isinstance(battery.get("healthPercent"), (int, float)) else None,
+        }
+
+    def get_status(self) -> dict:
+        return {
+            "robot": "Misty 2",
+            "mode": "REAL",
+            "connected": self.connected,
+            "moving": self.moving,
+            "led_color": dict(self.led_color),
+            "expression": self.expression,
+            "current_speech": self.current_speech,
+            "voice": dict(self.voice),
+            "battery": self.get_battery(),
+            "robot_version": self.device.get("robot_version"),
+            "max_speed_percent": self.max_speed_percent,
+            "last_error": self.last_error,
+        }
