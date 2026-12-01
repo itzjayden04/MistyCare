@@ -1,3 +1,4 @@
-# Optional offline transcription adapter for Python 3.13 Windows environments.
-# Uses Vosk-compatible local models; assess the pre-alpha decoder before production use.
-utterpy==0.0.6
+# Optional offline speech recognition (roadmap 7.1).
+# Vosk is an established offline recognizer (alphacep). Download a model
+# separately and set SPEECH_MODEL_PATH in .env; see docs/SPEECH_SETUP.md.
+vosk==0.3.45

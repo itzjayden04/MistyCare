@@ -9,18 +9,20 @@ class SpeechInteractionManager:
     """Track one bounded voice request and allow it to be cancelled safely.
 
     Interruption prevents further conversation or speech dispatch when observed.
-    It cannot stop a provider call already in progress or robot playback already
-    accepted by a backend that has no playback cancellation interface.
+    It cannot stop a provider call already in progress. When a
+    ``playback_stopper`` callable is supplied (for example
+    ``SpeechOutputService.stop``), interrupting also stops robot playback.
     """
 
     STATES = {"IDLE", "LISTENING", "THINKING", "SPEAKING", "INTERRUPTED"}
 
-    def __init__(self, timeout_seconds=180, clock=None):
+    def __init__(self, timeout_seconds=180, clock=None, playback_stopper=None):
         if (not isinstance(timeout_seconds, (int, float))
                 or isinstance(timeout_seconds, bool) or timeout_seconds <= 0):
             raise ValueError("timeout_seconds must be a positive number.")
         self.timeout_seconds = float(timeout_seconds)
         self._clock = clock or time.monotonic
+        self.playback_stopper = playback_stopper if callable(playback_stopper) else None
         self._lock = threading.Lock()
         self._interaction_id = None
         self._state = "IDLE"
@@ -71,10 +73,20 @@ class SpeechInteractionManager:
                 return {"success": False, "error": "No speech interaction is active."}
             now = self._clock()
             self._record_stage_duration(now)
+            was_speaking = self._state == "SPEAKING"
             self._state = "INTERRUPTED"
             self._updated_at = now
             self._stage_started_at = now
-            return {"success": True, "interaction_id": self._interaction_id, "state": self._state}
+            interaction_id = self._interaction_id
+        playback_stopped = False
+        if was_speaking and self.playback_stopper is not None:
+            try:
+                stopped = self.playback_stopper()
+                playback_stopped = isinstance(stopped, dict) and stopped.get("success") is True
+            except Exception:
+                playback_stopped = False
+        return {"success": True, "interaction_id": interaction_id, "state": "INTERRUPTED",
+                "playback_stopped": playback_stopped}
 
     def finish(self, interaction_id):
         with self._lock:
@@ -116,7 +128,7 @@ class SpeechInteractionManager:
                 "seconds_until_timeout": round(max(0.0, self.timeout_seconds - elapsed), 2)
                 if self._interaction_id is not None else None,
                 "microphone_capture_available": False,
-                "playback_cancellation_available": False,
+                "playback_cancellation_available": self.playback_stopper is not None,
             }
 
     def _expire_if_needed(self):

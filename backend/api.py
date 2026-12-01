@@ -60,6 +60,12 @@ class VoiceChatRequest(APIRequest):
     speak_response: bool = False
 
 
+class VoiceSettingsRequest(APIRequest):
+    speech_rate: float | None = Field(default=None, ge=0.5, le=2.0)
+    pitch: float | None = Field(default=None, ge=0.5, le=2.0)
+    volume: int | None = Field(default=None, ge=0, le=100)
+
+
 class VoiceActivityRequest(APIRequest):
     audio_wav_base64: str = Field(min_length=1, max_length=5_333_336)
 
@@ -355,6 +361,12 @@ def create_app(runtime=None, api_token=None):
         speech_interaction = runtime_app.services.get("speech_interaction")
         if speech_interaction is not None:
             components["speech_interaction"] = speech_interaction.get_status()
+        speech_output = runtime_app.services.get("speech_output")
+        if speech_output is not None:
+            components["speech_output"] = speech_output.get_status()
+        voice_pipeline = runtime_app.services.get("voice_pipeline")
+        if voice_pipeline is not None:
+            components["voice_pipeline"] = voice_pipeline.get_status()
         communication_style = runtime_app.services.get("communication_style")
         if communication_style is not None:
             components["communication_style"] = communication_style.get_status()
@@ -520,6 +532,7 @@ def create_app(runtime=None, api_token=None):
 
     @app.post("/api/v1/voice/chat", dependencies=[Depends(require_access_token)])
     def voice_chat(payload: VoiceChatRequest, request: Request):
+        """Voice turn: WAV -> speech detection -> transcription -> AI -> optional speech (7.3)."""
         try:
             audio = base64.b64decode(payload.audio_wav_base64, validate=True)
         except (binascii.Error, ValueError):
@@ -527,69 +540,25 @@ def create_app(runtime=None, api_token=None):
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="audio_wav_base64 must be valid base64 WAV audio.",
             )
-        manager = _component(request, "speech_interaction")
-        interaction = _service_result(manager.begin())
-        interaction_id = interaction["interaction_id"]
-        response_payload = None
-        try:
-            transcription = _service_result(
-                _component(request, "speech_to_text").transcribe_wav(audio)
-            )
-            transition = manager.transition(interaction_id, "THINKING")
-            if not transition.get("success"):
-                response_payload = {"success": True, "interrupted": True, "conversation": None}
-                return response_payload
-            transcript = transcription.get("transcript", "")
-            if not transcript.strip():
-                response_payload = {
-                    "success": True,
-                    "interrupted": False,
-                    "recognition_status": transcription.get("recognition_status"),
-                    "transcript": "",
-                    "conversation": None,
-                }
-                return response_payload
+        return _service_result(_component(request, "voice_pipeline").process(
+            audio,
+            conversation_id=payload.conversation_id,
+            speak_response=payload.speak_response,
+        ))
 
-            conversation = _service_result(_component(request, "companion").chat(
-                transcript,
-                conversation_id=payload.conversation_id,
-                speak_response=False,
-            ))
-            if manager.is_cancelled(interaction_id):
-                response_payload = {
-                    "success": True,
-                    "interrupted": True,
-                    "recognition_status": transcription.get("recognition_status"),
-                    "conversation": None,
-                }
-                return response_payload
+    @app.get("/api/v1/voice/settings", dependencies=[Depends(require_access_token)])
+    def get_voice_settings(request: Request):
+        return _component(request, "speech_output").get_status()
 
-            speech_result = None
-            if payload.speak_response:
-                transition = manager.transition(interaction_id, "SPEAKING")
-                if not transition.get("success") or manager.is_cancelled(interaction_id):
-                    response_payload = {
-                        "success": True,
-                        "interrupted": True,
-                        "recognition_status": transcription.get("recognition_status"),
-                        "conversation": None,
-                    }
-                    return response_payload
-                speech_result = _component(request, "speech_output").speak(conversation.get("speech_text") or conversation["response"])
-            conversation["speech"] = speech_result
-            response_payload = {
-                "success": True,
-                "interrupted": False,
-                "recognition_status": transcription.get("recognition_status"),
-                "transcript": transcript,
-                "confidence": transcription.get("confidence"),
-                "conversation": conversation,
-            }
-            return response_payload
-        finally:
-            finished = manager.finish(interaction_id)
-            if response_payload is not None and finished.get("timing") is not None:
-                response_payload["timing"] = finished["timing"]
+    @app.put("/api/v1/voice/settings", dependencies=[Depends(require_access_token)])
+    def update_voice_settings(payload: VoiceSettingsRequest, request: Request):
+        return _service_result(_component(request, "speech_output").configure_voice(
+            speech_rate=payload.speech_rate, pitch=payload.pitch, volume=payload.volume,
+        ))
+
+    @app.post("/api/v1/voice/stop", dependencies=[Depends(require_access_token)])
+    def stop_voice_playback(request: Request):
+        return _service_result(_component(request, "speech_output").stop())
 
     @app.get("/api/v1/voice/state", dependencies=[Depends(require_access_token)])
     def get_voice_interaction_state(request: Request):

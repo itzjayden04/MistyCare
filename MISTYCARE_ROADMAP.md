@@ -45,6 +45,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | New `test_conversation_persistence_manual` (2.7.5) and `test_error_recovery_manual` (2.7.6), plus the full suite re-run | All 34 offline tests pass. |
 | 2026-12-01 | Live `test_conversation_integration_manual` (2.7.7) | Pass. Safety reply reviewed by hand. |
 | 2026-12-01 | New `test_ai_intelligence_manual` (2.8) plus the full suite | All 35 offline tests pass. |
+| 2026-12-01 | New `test_speech_voice_manual` (7.1–7.6) plus the full suite | All 36 offline tests pass. |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
@@ -55,8 +56,9 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 
 - **Completed:** 2.7 AI Conversation Engine (2.7.1–2.7.7) ✅ 2026-12-01
 - **Completed:** 2.8 AI Intelligence Expansion ✅ 2026-12-01
-- **Current task:** Phase 5: Speech & Voice (branch 7)
-- **Next:** Phase 6: Companion & Interaction (branch 4)
+- **Completed:** Phase 5 Speech & Voice (section 7) ✅ 2026-12-01
+- **Current task:** Phase 6: Companion & Interaction (section 4)
+- **Next:** Phase 7: Smart Reminders (section 5)
 
 ---
 
@@ -170,12 +172,13 @@ Simulation code only. Detection inputs are hardware or sensor dependent. Nothing
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 7.1 | Speech-to-text | ⛔ / 🔷 | Offline adapter written. **Blocked:** it depends on `utterpy==0.0.6` (`requirements-speech.txt`), which has not been checked to be a real, safe package. Don't install it until it's checked. |
-| 7.2 | Text-to-speech | 🔷 (partial) | Simulation speech output through the robot interface. Voice configuration and playback control are ⬜. |
-| 7.3 | Voice interaction pipeline | 🔷 | `/api/v1/voice/chat` (WAV → STT → engine → speech). Depends on 7.1. |
-| 7.4 | Voice activity detection | 🔷 | Energy-based VAD on uploaded WAV. Microphone capture is ⬜. |
-| 7.5 | Speech interaction management | 🔷 | Listening / thinking / speaking states and cooperative interruption. |
-| 7.6 | Voice interaction optimization | 🔷 (partial) | Per-stage timings. Latency baselines are ⬜. |
+| 7.1 | Speech-to-text | ✅ 2026-12-01 (offline) | `speech/speech_to_text.py`. Offline Vosk only: the unverified `utterpy` pin was replaced by `vosk==0.3.45`, and the backend is injectable. WAV validation; recognition errors are contained and never expose paths or exception text; `NO_SPEECH_RECOGNIZED` and `LOW_CONFIDENCE` (<0.5) statuses; statistics and real-time factor. Tested with a fake recognizer. **Owner action:** to use real recognition, `pip install -r requirements-speech.txt`, download a Vosk model and set `SPEECH_MODEL_PATH`; then check accuracy for your language. |
+| 7.2 | Text-to-speech | ✅ 2026-12-01 | `speech/speech_output.py`. Speaks the Markdown-free `speech_text` from 2.7.4. Voice configuration covers speech rate 0.5–2.0, pitch 0.5–2.0 and volume 0–100 (validated). Playback control: `stop()`. Estimated SPEAKING/IDLE playback state. `RobotInterface` gained optional `set_voice` and `stop_speaking`, which the simulation implements. API: `GET/PUT /api/v1/voice/settings`, `POST /api/v1/voice/stop`. Real Misty playback is 🤖 (8.4). |
+| 7.3 | Voice interaction pipeline | ✅ 2026-12-01 | New `speech/voice_pipeline.py` (`VoiceInteractionPipeline`), which `/api/v1/voice/chat` now calls; the logic used to sit in the HTTP route. Steps: WAV → VAD → STT → companion/AI → optional speech. Outcomes: RESPONDED, NO_SPEECH, LOW_CONFIDENCE (asks the user to repeat; uncertain text never reaches the AI), AI_FAILED (speaks the engine fallback), INTERRUPTED. |
+| 7.4 | Voice activity detection | ✅ 2026-12-01 | `speech/voice_activity.py`. Speech and silence detection, segmentation, a minimum speech length and pause bridging. The pipeline uses it to skip STT and AI on silent audio. Live microphone capture is 🤖: in deployment audio comes from Misty 2's microphones (8.6). |
+| 7.5 | Speech interaction management | ✅ 2026-12-01 | `speech/interaction_manager.py`. LISTENING → THINKING → SPEAKING, one interaction at a time, speech timeout (180 s), always released on errors. Interrupting while speaking now also stops playback. |
+| 7.6 | Voice interaction optimization | ✅ 2026-12-01 | Per-stage timings (VAD, transcription, AI, listen/think/speak); a bounded metrics summary per outcome; STT real-time factor; silence short-circuit. Real latency baselines need a real model and hardware (13.5). |
+| | Test | | `tests/test_speech_voice_manual.py` (7 checks: synthesized audio, fake Vosk, simulation robot, API routes). |
 
 # 8. Branch 7: Misty 2 Hardware Integration
 
@@ -224,7 +227,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 13.1 | Unit testing | 🔶 | 35 offline manual tests cover 2.1–2.8. Codex-written modules have none. |
+| 13.1 | Unit testing | 🔶 | 36 offline manual tests cover 2.1–2.8 and 7. Codex-written modules have none. |
 | 13.2 | Integration testing | ⬜ | |
 | 13.3 | System testing | 🔶 | The bootstrap suite covers start-up, shutdown and initialization failure. |
 | 13.4 | Simulation testing | ⬜ | |
@@ -243,7 +246,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 2 | Database, memory, context | 2.5 | ✅ |
 | 3 | DeepSeek integration | 2.6 | ✅ (live re-check pending) |
 | 4 | AI conversation engine | 2.7, 2.8 | ✅ |
-| 5 | Speech & voice | 7 | 🔷 / ⛔ |
+| 5 | Speech & voice | 7 | ✅ (offline; real model is the owner's step) |
 | 6 | Companion & interaction | 4 | 🔷 |
 | 7 | Smart reminders | 5 | 🔷 |
 | 8 | Safety & security sentinel | 3 | 🔷 / 🤖 |

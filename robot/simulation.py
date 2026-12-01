@@ -38,6 +38,7 @@ class MistySimulation(RobotInterface):
         self.moving = False
         self.current_speech = None
         self.expression = "NEUTRAL"
+        self.voice = {"speech_rate": 1.0, "pitch": 1.0, "volume": 80}
 
         self.velocity = {
             "linear": 0.0,
@@ -297,6 +298,22 @@ class MistySimulation(RobotInterface):
 
         return True
 
+    def set_voice(self, speech_rate: float, pitch: float, volume: int) -> bool:
+        """Record simulated voice settings (validated by SpeechOutputService)."""
+        if not self.connected:
+            return False
+        self.voice = {"speech_rate": float(speech_rate), "pitch": float(pitch), "volume": int(volume)}
+        logger.info("Simulated voice settings updated.")
+        return True
+
+    def stop_speaking(self) -> bool:
+        """Stop simulated speech playback."""
+        if not self.connected:
+            return False
+        self.current_speech = "STOPPED"
+        logger.info("Simulated speech playback stopped.")
+        return True
+
     def set_expression(self, expression: str) -> bool:
         """Track an allowlisted expression without rendering user-provided text."""
         if not self.connected or not isinstance(expression, str):
@@ -322,7 +339,8 @@ class MistySimulation(RobotInterface):
             "velocity": self.velocity.copy(),
             "led_color": self.led_color.copy(),
             "expression": self.expression,
-            "current_speech": self.current_speech
+            "current_speech": self.current_speech,
+            "voice": dict(self.voice)
         }
 
         logger.info(

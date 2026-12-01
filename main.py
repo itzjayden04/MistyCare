@@ -22,7 +22,7 @@ from memory.memory_service import MemoryService
 from memory.validated_context_pipeline import ValidatedContextPipeline
 from memory.communication_style import CommunicationStyleService
 from memory.topic_preferences import TopicPreferenceService
-from speech import SpeechOutputService, SpeechToTextService, SpeechInteractionManager, VoiceActivityDetector
+from speech import SpeechOutputService, SpeechToTextService, SpeechInteractionManager, VoiceActivityDetector, VoiceInteractionPipeline
 from reminders import ReminderService, ReminderScheduler, QuietHoursService, ReminderNotificationService
 from surveillance import SafetyEventService, SimulatedPresenceService, PatrolService, PersonObservationService, SafetyEscalationService, NightMonitoringService
 from reports import MonthlyReportService
@@ -273,7 +273,7 @@ class MistyCareApplication:
                      else "Offline speech recognition is unavailable; configure its optional local model."),
         )
 
-        speech_interaction = SpeechInteractionManager()
+        speech_interaction = SpeechInteractionManager(playback_stopper=speech_output.stop)
         voice_activity = VoiceActivityDetector()
 
         movement_service = CompanionMovementService(self.robot, mode=robot_mode)
@@ -323,6 +323,13 @@ class MistyCareApplication:
             "speech_to_text": speech_to_text,
             "speech_interaction": speech_interaction,
             "voice_activity": voice_activity,
+            "voice_pipeline": VoiceInteractionPipeline(
+                speech_to_text=speech_to_text,
+                companion=companion_service,
+                interaction_manager=speech_interaction,
+                speech_output=speech_output,
+                voice_activity=voice_activity,
+            ),
             "movements": movement_service,
             "copycat_game": copycat_game,
             "companion": companion_service,

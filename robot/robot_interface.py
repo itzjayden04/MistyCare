@@ -62,6 +62,14 @@ class RobotInterface(ABC):
     def set_led(self, red: int, green: int, blue: int) -> bool:
         pass
 
+    def set_voice(self, speech_rate: float, pitch: float, volume: int) -> bool:
+        """Apply voice settings when the backend supports them (roadmap 7.2)."""
+        return False
+
+    def stop_speaking(self) -> bool:
+        """Stop current speech playback when the backend supports it."""
+        return False
+
     def set_expression(self, expression: str) -> bool:
         """Set a named face expression when the backend supports it."""
         return False
