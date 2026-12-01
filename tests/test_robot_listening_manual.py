@@ -12,7 +12,7 @@ import struct
 import wave
 
 from robot.misty_real import MistyRealRobot
-from scripts.talk_to_misty import listen_once
+from scripts.talk_to_misty import is_wake_phrase, listen_once, wake_loop
 from speech.audio_convert import to_mono_pcm16
 
 
@@ -95,6 +95,40 @@ def run_tests():
     conversation_id, result = listen_once(robot, Pipeline(), 2, None)
     assert conversation_id == 5 and result["outcome"] == "RESPONDED"
     print("Push-to-talk turn passed.")
+
+    for text in ("hello misty", "Hello, Misty!", "um hello mister", "hello miss tea"):
+        assert is_wake_phrase(text), text
+    for text in ("", None, "misty", "hello", "hello there misty is outside", "the weather is misty"):
+        assert not is_wake_phrase(text), text
+
+    class Recognizer:
+        def __init__(self):
+            self.heard = ["", "what a nice day", "hello misty", "private chat"]
+
+        def transcribe_wav(self, audio):
+            return {"success": True, "transcript": self.heard.pop(0)}
+
+    class Speech:
+        said = []
+
+        def speak(self, text):
+            self.said.append(text)
+            return {"success": True, "estimated_duration_seconds": 1.0}
+
+    turns = []
+
+    class Counting(Pipeline):
+        def process(self, audio, **kwargs):
+            turns.append(kwargs)
+            return super().process(audio, **kwargs)
+
+    speech = Speech()
+    robot.record_audio = lambda seconds: session.audio
+    assert wake_loop(robot, Recognizer(), speech, Counting(), 2, sleep=lambda s: None, max_windows=4) == 5
+    assert speech.said == ["Yes?"] and len(turns) == 1  # only the wake phrase starts a turn
+    robot.record_audio = lambda seconds: None
+    assert wake_loop(robot, Recognizer(), speech, Pipeline(), 2, sleep=lambda s: None) is None  # 3 failures stop it
+    print("Wake word passed.")
 
     print("ALL ROBOT LISTENING TESTS PASSED.")
 

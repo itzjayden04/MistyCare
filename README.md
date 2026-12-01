@@ -54,7 +54,9 @@ Stop it with `Ctrl+C`. Every worker shuts down and the runtime interval is recor
 python scripts/talk_to_misty.py
 ```
 
-Press Enter, speak English while Misty's light is blue, and Misty answers aloud. Type `q` to quit. This is push-to-talk: Misty does not listen unless you press Enter. Audio is deleted after each turn; the conversation text is saved and sent to DeepSeek like any chat.
+For hands-free use, run `python scripts/talk_to_misty.py --wake`, say "Hello Misty", wait for "Yes?", then ask when the light turns blue (`Ctrl+C` quits). In this mode Misty records short clips continuously; nothing heard before the wake phrase is shown, saved or sent.
+
+Without `--wake`: press Enter, speak English while Misty's light is blue, and Misty answers aloud. Type `q` to quit. This is push-to-talk: Misty does not listen unless you press Enter. Audio is deleted after each turn; the conversation text is saved and sent to DeepSeek like any chat.
 
 ## 4. Test
 
