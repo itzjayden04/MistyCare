@@ -31,12 +31,14 @@ class DiagnosticEventRepository:
                     error_type=event.get("error_type"),
                 ))
                 session.flush()
-                keep_ids = session.query(DiagnosticEvent.id).order_by(
+                # Delete everything older than the newest RETENTION_LIMIT rows.
+                cutoff = session.query(DiagnosticEvent.id).order_by(
                     DiagnosticEvent.id.desc()
-                ).limit(self.RETENTION_LIMIT).subquery()
-                session.query(DiagnosticEvent).filter(
-                    ~DiagnosticEvent.id.in_(keep_ids)
-                ).delete(synchronize_session=False)
+                ).offset(self.RETENTION_LIMIT - 1).limit(1).scalar()
+                if cutoff is not None:
+                    session.query(DiagnosticEvent).filter(
+                        DiagnosticEvent.id < cutoff
+                    ).delete(synchronize_session=False)
                 session.commit()
             except Exception:
                 session.rollback()

@@ -2,7 +2,7 @@
 
 import base64
 import binascii
-import secrets
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -12,6 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.security import SECURITY_HEADERS, ApiAuditLog, FailedAuthLimiter, TokenAuthorizer
 from config import Config
 from database.data_audit_repository import DataManagementAuditRepository
 from memory.data_management_service import PersonalDataManagementService
@@ -322,9 +323,14 @@ def _service_result(result):
     raise HTTPException(status_code=code, detail=detail)
 
 
-def create_app(runtime=None, api_token=None):
+class ModuleControlRequest(APIRequest):
+    action: Literal["start", "stop"]
+
+
+def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=None):
     """Build an API app; sensitive endpoints fail closed without a bearer token."""
     token = Config.BACKEND_API_TOKEN if api_token is None else api_token
+    viewer = Config.BACKEND_VIEWER_TOKEN if viewer_token is None else viewer_token
     app = FastAPI(
         title="MistyCare Local API",
         version="1.0.0",
@@ -332,18 +338,29 @@ def create_app(runtime=None, api_token=None):
     )
     app.state.runtime = runtime
     app.state.api_token = token
+    app.state.authorizer = TokenAuthorizer(token, viewer)
+    app.state.auth_limiter = auth_limiter or FailedAuthLimiter()
+    app.state.api_audit = ApiAuditLog()
     app.state.data_audit_repository = DataManagementAuditRepository()
     app.state.personal_data_service = PersonalDataManagementService()
     bearer_scheme = HTTPBearer(auto_error=False)
 
     def require_access_token(
+        request: Request,
         credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     ):
-        configured_token = app.state.api_token
-        if not isinstance(configured_token, str) or len(configured_token) < 32:
+        authorizer = app.state.authorizer
+        limiter = app.state.auth_limiter
+        client = request.client.host if request.client else "unknown"
+        if not authorizer.configured:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Backend API authentication is not configured with a sufficiently long token.",
+            )
+        if limiter.is_locked(client):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many failed authentication attempts. Try again later.",
             )
         if credentials is None:
             raise HTTPException(
@@ -351,12 +368,85 @@ def create_app(runtime=None, api_token=None):
                 detail="Bearer token required.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        if not secrets.compare_digest(credentials.credentials, configured_token):
+        role = authorizer.role_for(credentials.credentials)
+        if role is None:
+            limiter.record_failure(client)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid bearer token.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        limiter.record_success(client)
+        request.state.role = role
+        if not authorizer.allowed(role, request.method):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This token has read-only access.",
+            )
+        return role
+
+    def require_admin(role: str = Depends(require_access_token)):
+        if role != "ADMIN":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Administrator access is required.")
+        return role
+
+    @app.middleware("http")
+    async def security_and_audit(request: Request, call_next):
+        started = time.perf_counter()
+        response = await call_next(request)
+        for header, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(header, value)
+        if request.url.path.startswith("/api/"):
+            route = request.scope.get("route")
+            app.state.api_audit.record(
+                getattr(request.state, "role", None),
+                request.method,
+                getattr(route, "path", "UNMATCHED"),
+                response.status_code,
+                int((time.perf_counter() - started) * 1000),
+            )
+        return response
+
+    # ------------------------------------------------------------------
+    # 9.3 System control, 9.6 settings overview, 9.7 security
+    # ------------------------------------------------------------------
+
+    @app.get("/api/v1/system/modules", dependencies=[Depends(require_access_token)])
+    def list_modules(request: Request):
+        runtime_app = request.app.state.runtime
+        if runtime_app is None or not runtime_app.running:
+            raise HTTPException(status_code=503, detail="MistyCare runtime is not initialized.")
+        return {"success": True, "mode": Config.ROBOT_MODE.upper(), "modules": runtime_app.get_module_states()}
+
+    @app.post("/api/v1/system/modules/{module}", dependencies=[Depends(require_admin)])
+    def control_module(module: str, payload: ModuleControlRequest, request: Request):
+        runtime_app = request.app.state.runtime
+        if runtime_app is None or not runtime_app.running:
+            raise HTTPException(status_code=503, detail="MistyCare runtime is not initialized.")
+        return _service_result(runtime_app.control_module(module, payload.action))
+
+    @app.get("/api/v1/settings", dependencies=[Depends(require_access_token)])
+    def get_all_settings(request: Request):
+        runtime_app = request.app.state.runtime
+        if runtime_app is None or not runtime_app.running:
+            raise HTTPException(status_code=503, detail="MistyCare runtime is not initialized.")
+        return {"success": True, "settings": runtime_app.get_settings_overview()}
+
+    @app.get("/api/v1/system/security", dependencies=[Depends(require_admin)])
+    def get_security_status(request: Request):
+        authorizer = request.app.state.authorizer
+        return {
+            "success": True,
+            "viewer_token_configured": len(authorizer.viewer_token) >= TokenAuthorizer.MIN_LENGTH,
+            "bind_address": "127.0.0.1",
+            "failed_auth_limiter": request.app.state.auth_limiter.status(),
+            "api_audit": request.app.state.api_audit.summary(),
+        }
+
+    @app.get("/api/v1/system/api-audit", dependencies=[Depends(require_admin)])
+    def get_api_audit(request: Request, limit: int = Query(default=100, ge=1, le=1000)):
+        return {"success": True, "entries": request.app.state.api_audit.recent(limit)}
 
     @app.get("/health")
     def health():

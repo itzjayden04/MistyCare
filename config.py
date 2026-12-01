@@ -100,6 +100,9 @@ class Config:
         ""
     )
 
+    # Optional read-only token (GET only), e.g. for a family member's dashboard.
+    BACKEND_VIEWER_TOKEN = os.getenv("BACKEND_VIEWER_TOKEN", "")
+
     # Optional offline Vosk model directory; no cloud speech fallback is used.
     SPEECH_MODEL_PATH = os.getenv("SPEECH_MODEL_PATH", "")
 

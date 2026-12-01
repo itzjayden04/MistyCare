@@ -432,6 +432,91 @@ class MistyCareApplication:
     # SYSTEM STATUS
     # --------------------------------------
 
+    # --------------------------------------
+    # MODULE CONTROL (9.3)
+    # --------------------------------------
+
+    CONTROLLABLE_MODULES = ("reminder_scheduler", "proactive_scheduler", "ambient_presence")
+
+    def _worker(self, name):
+        if name == "reminder_scheduler":
+            return self.reminder_scheduler
+        if name == "proactive_scheduler":
+            return self.proactive_scheduler
+        if name == "ambient_presence":
+            return self.services.get("ambient_presence")
+        return None
+
+    def get_module_states(self):
+        """Status of each controllable background worker."""
+        states = {}
+        for name in self.CONTROLLABLE_MODULES:
+            worker = self._worker(name)
+            if worker is None:
+                states[name] = {"available": False, "running": False}
+                continue
+            status = worker.get_status()
+            running = status.get("running", status.get("worker_running", False))
+            states[name] = {"available": True, "running": bool(running)}
+        return states
+
+    def control_module(self, name, action):
+        """Start or stop one background worker without restarting MistyCare."""
+        if name not in self.CONTROLLABLE_MODULES:
+            return {"success": False, "error": "Module is not controllable or was not found."}
+        if action not in ("start", "stop"):
+            return {"success": False, "error": "action must be start or stop."}
+        worker = self._worker(name)
+        if worker is None:
+            return {"success": False, "error": "Module is unavailable."}
+        result = worker.start() if action == "start" else worker.stop()
+        if not isinstance(result, dict) or result.get("success") is not True:
+            return {"success": False, "error": "Module did not change state."}
+        self.system_monitor.register_module(
+            module_name=name,
+            status="HEALTHY" if action == "start" else "WARNING",
+            message=f"{name} {'started' if action == 'start' else 'stopped'} by operator.",
+        )
+        logger.info("Module %s %s by operator.", name, "started" if action == "start" else "stopped")
+        return {"success": True, "module": name, "action": action, "state": self.get_module_states()[name]}
+
+    # --------------------------------------
+    # SETTINGS OVERVIEW (9.6)
+    # --------------------------------------
+
+    def get_settings_overview(self):
+        """One read-only view of every user-configurable setting."""
+        overview = {"robot_mode": Config.ROBOT_MODE.upper()}
+
+        def read(key, getter):
+            try:
+                value = getter()
+                if isinstance(value, dict):
+                    value = value.get("settings", value)
+                overview[key] = value
+            except Exception:
+                overview[key] = None
+
+        services = self.services
+        if services.get("quiet_hours"):
+            read("quiet_hours", services["quiet_hours"].get_settings)
+        if services.get("communication_style"):
+            read("communication_style", services["communication_style"].get_settings)
+        if services.get("topic_preferences"):
+            read("topic_preferences", services["topic_preferences"].get_settings)
+        if services.get("proactive_engagement"):
+            read("proactive_engagement", services["proactive_engagement"].get_settings)
+        if services.get("night_monitoring"):
+            read("night_monitoring", services["night_monitoring"].get_settings)
+        if services.get("speech_output"):
+            read("voice", lambda: services["speech_output"].voice)
+        if services.get("ambient_presence"):
+            ambient = services["ambient_presence"].get_status()
+            overview["ambient_presence"] = {k: ambient[k] for k in ("enabled", "interval_seconds", "allow_movement")}
+        if services.get("reminders"):
+            read("reminder_escalation", services["reminders"].get_escalation_settings)
+        return overview
+
     def get_system_status(self):
 
         """

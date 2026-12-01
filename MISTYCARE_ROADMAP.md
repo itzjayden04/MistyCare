@@ -49,6 +49,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | New `test_companion_manual` (4.1–4.10) plus the full suite | All 37 offline tests pass. |
 | 2026-12-01 | New `test_reminders_manual` (5.1–5.7) plus the full suite | All 38 offline tests pass. |
 | 2026-12-01 | New `test_safety_manual` (3.1–3.13) plus the full suite | All 39 offline tests pass. |
+| 2026-12-01 | New `test_backend_api_manual` (9.1–9.7) plus the full suite | All 40 offline tests pass. |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
@@ -63,8 +64,9 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 - **Completed:** Phase 6 Companion & Interaction (section 4) ✅ 2026-12-01
 - **Completed:** Phase 7 Smart Reminders (section 5) ✅ 2026-12-01
 - **Completed:** Phase 8 Safety & Security Sentinel (section 3) ✅ 2026-12-01 (software logic; sensors are hardware-dependent)
-- **Current task:** Phase 9: Backend & API (section 9)
-- **Next:** Phase 10: Monitoring dashboard (section 10), then Phase 11: Monthly reports (section 6)
+- **Completed:** Phase 9 Backend, API & Control (section 9) ✅ 2026-12-01
+- **Current task:** Phase 10: Monitoring dashboard (section 10)
+- **Next:** Phase 11: Monthly reports (section 6)
 
 ---
 
@@ -208,13 +210,14 @@ All items 🤖 **Hardware-dependent**. Simulation remains the development mode.
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 9.1 | Backend foundation | 🔷 | `main.py` lifecycle now starts every Codex service. Covered indirectly by the bootstrap suite. |
-| 9.2 | API layer | 🔷 | FastAPI app in `backend/api.py` with 69 routes; it builds (checked 2026-12-01). |
-| 9.3 | System control | 🔷 (partial) | Start, stop and mode. Per-module control is ⬜. |
-| 9.4 | Feature coordination | 🔷 | |
-| 9.5 | System status interface | 🔷 | |
-| 9.6 | User configuration | 🔷 (partial) | |
-| 9.7 | Backend security | 🔷 | Bearer token, loopback binding, and fails closed if the token is missing. **Note:** `.env` currently has no `BACKEND_API_TOKEN`, so the API refuses every request until one is set. |
+| 9.1 | Backend foundation | ✅ 2026-12-01 | `main.py` starts and stops every service cleanly. Verified by a real start-up and shutdown under the API in `tests/test_backend_api_manual.py`. |
+| 9.2 | API layer | ✅ 2026-12-01 | FastAPI with strict request models (unknown fields rejected) and errors normalized to 401/403/404/409/422/429/503. |
+| 9.3 | System control | ✅ 2026-12-01 | **New:** `GET /api/v1/system/modules` and `POST /api/v1/system/modules/{module}` `{"action": "start"\|"stop"}` for the reminder scheduler, proactive scheduler and ambient presence, without a restart. Robot mode is shown read-only (changing it needs a restart). |
+| 9.4 | Feature coordination | ✅ 2026-12-01 | Chat with speech, reminders, safety detections and activities are exercised end-to-end through the API; errors propagate as HTTP codes. |
+| 9.5 | System status interface | ✅ 2026-12-01 | Module, AI, robot, database, speech and reminder status in `/api/v1/status`. |
+| 9.6 | User configuration | ✅ 2026-12-01 | Individual settings routes plus a **new** single overview `GET /api/v1/settings`: robot mode, quiet hours, style, topics, proactive, night monitoring, voice, ambient, reminder escalation. |
+| 9.7 | Backend security | ✅ 2026-12-01 | Loopback only; fails closed without a token of at least 32 characters. **New** (`backend/security.py`): an optional read-only **viewer** token (`BACKEND_VIEWER_TOKEN`, GET only) with admin-only routes enforced; lockout after repeated failed logins (429); a metadata-only API audit (`/api/v1/system/api-audit`: role, method, route template, status, duration; no bodies or tokens); security headers. **Owner action:** run `python scripts/create_api_token.py` once to add `BACKEND_API_TOKEN` to `.env` (it is currently missing, so the dashboard can't connect). |
+| | Test | | `tests/test_backend_api_manual.py` (real runtime with a fake AI). Also fixed: an SQLAlchemy warning in diagnostics retention. |
 
 *Name clash note: master 9.2 "API Layer" is not the same as code section 9.2.x (the conversation engine = master 2.7.x).*
 
@@ -245,7 +248,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 13.1 | Unit testing | 🔶 | 39 offline manual tests cover 2.1–2.8, 3, 4, 5 and 7. Codex-written modules have none. |
+| 13.1 | Unit testing | 🔶 | 40 offline manual tests cover 2.1–2.8, 3, 4, 5, 7 and 9. Codex-written modules have none. |
 | 13.2 | Integration testing | ⬜ | |
 | 13.3 | System testing | 🔶 | The bootstrap suite covers start-up, shutdown and initialization failure. |
 | 13.4 | Simulation testing | ⬜ | |
@@ -268,7 +271,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 6 | Companion & interaction | 4 | ✅ (simulation) |
 | 7 | Smart reminders | 5 | ✅ (simulated presence) |
 | 8 | Safety & security sentinel | 3 | ✅ logic / 🤖 sensors |
-| 9 | Backend & API | 9 | 🔷 |
+| 9 | Backend & API | 9 | ✅ |
 | 10 | Monitoring dashboard | 10 | 🔷 |
 | 11 | Monthly report engine | 6 | 🔷 |
 | 12 | Real Misty hardware | 8 | 🤖 |
