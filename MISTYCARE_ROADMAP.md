@@ -56,7 +56,7 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 - **Completed:** 2.7 AI Conversation Engine (2.7.1–2.7.7) ✅ 2026-12-01
 - **Completed:** 2.8 AI Intelligence Expansion ✅ 2026-12-01
 - **Current task:** Phase 5: Speech & Voice (branch 7)
-- **Next:** Phase 6: Companion & Interaction (branch 4) [9.2.7] Integration & Manual Testing → 2.8 AI Intelligence Expansion.
+- **Next:** Phase 6: Companion & Interaction (branch 4)
 
 ---
 
