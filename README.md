@@ -66,7 +66,8 @@ Tests that clear tables refuse to run against `data/mistycare.db`.
 
 - **Backups:** `POST /api/v1/system/backups` creates integrity-checked snapshots in `data/backups/`. Restoring is a manual, documented procedure: see [docs/BACKUP_AND_RECOVERY.md](docs/BACKUP_AND_RECOVERY.md). Copy backups off the laptop yourself, because they contain personal data.
 - **Health:** `/api/v1/status`, the dashboard's diagnostics panels, and `logs/mistycare.log` (metadata only).
-- **Background workers** (reminders, proactive check-ins, ambient presence) can be stopped and started from the dashboard without a restart.
+- **Background workers** (reminders, proactive check-ins, ambient presence, data retention) can be stopped and started from the dashboard without a restart.
+- **Data retention** runs once a day. Important data (saved memories in use, medication history, closed safety events) is kept 6 months; everyday data (chat history, switched-off memories, finished general reminders, diagnostics) is kept 1 month. Change it in `.env` with `RETENTION_IMPORTANT_DAYS`, `RETENTION_EVERYDAY_DAYS` or `RETENTION_ENABLED=false`.
 - **Version control:** a local git repository with no remote. Commit after each verified roadmap section.
 
 ## Safety and privacy principles

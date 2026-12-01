@@ -364,6 +364,12 @@ class RetentionRequest(APIRequest):
     dry_run: bool = True
 
 
+class StandardRetentionRequest(APIRequest):
+    important_days: int = Field(default=180, ge=7, le=3650)
+    everyday_days: int = Field(default=30, ge=7, le=3650)
+    dry_run: bool = True
+
+
 class ModuleControlRequest(APIRequest):
     action: Literal["start", "stop"]
 
@@ -547,6 +553,18 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
         """On-demand retention (12.1). Defaults to a dry run that only counts."""
         from memory.retention_service import DataRetentionService
         return _service_result(DataRetentionService().apply(**payload.model_dump()))
+
+    @app.get("/api/v1/system/retention", dependencies=[Depends(require_access_token)])
+    def get_retention_status(request: Request):
+        runtime_app = request.app.state.runtime
+        scheduler = runtime_app.services.get("retention_scheduler") if runtime_app else None
+        return {"success": True, "scheduler": scheduler.get_status() if scheduler else None}
+
+    @app.post("/api/v1/system/retention/standard", dependencies=[Depends(require_admin)])
+    def apply_standard_retention(payload: StandardRetentionRequest):
+        """Owner policy: important data 6 months, everyday data 1 month. Dry run by default."""
+        from memory.retention_service import DataRetentionService
+        return _service_result(DataRetentionService().apply_standard_policy(**payload.model_dump()))
 
     @app.get("/api/v1/system/security", dependencies=[Depends(require_admin)])
     def get_security_status(request: Request):

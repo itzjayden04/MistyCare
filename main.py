@@ -22,6 +22,7 @@ from memory.memory_service import MemoryService
 from memory.validated_context_pipeline import ValidatedContextPipeline
 from memory.communication_style import CommunicationStyleService
 from memory.topic_preferences import TopicPreferenceService
+from memory.retention_service import RetentionScheduler
 from speech import SpeechOutputService, SpeechToTextService, SpeechInteractionManager, VoiceActivityDetector, VoiceInteractionPipeline
 from reminders import ReminderService, ReminderScheduler, QuietHoursService, ReminderNotificationService
 from surveillance import SafetyEventService, SimulatedPresenceService, PatrolService, PersonObservationService, SafetyEscalationService, NightMonitoringService, DetectionPipeline, SmokeAlarmT3Detector, FallDetector
@@ -391,6 +392,15 @@ class MistyCareApplication:
         self.proactive_scheduler.start()
         # Ambient presence is disabled by default; the worker only acts once enabled.
         self.services["ambient_presence"].start()
+
+        # Daily data retention (12.1): important 6 months, everyday 1 month.
+        retention = RetentionScheduler(
+            important_days=Config.RETENTION_IMPORTANT_DAYS,
+            everyday_days=Config.RETENTION_EVERYDAY_DAYS,
+        )
+        self.services["retention_scheduler"] = retention
+        if Config.RETENTION_ENABLED:
+            retention.start()
         self.system_monitor.register_module(
             module_name="ProactiveEngagement",
             status="HEALTHY",
@@ -436,7 +446,8 @@ class MistyCareApplication:
     # MODULE CONTROL (9.3)
     # --------------------------------------
 
-    CONTROLLABLE_MODULES = ("reminder_scheduler", "proactive_scheduler", "ambient_presence")
+    CONTROLLABLE_MODULES = ("reminder_scheduler", "proactive_scheduler", "ambient_presence",
+                            "retention_scheduler")
 
     def _worker(self, name):
         if name == "reminder_scheduler":
@@ -445,6 +456,8 @@ class MistyCareApplication:
             return self.proactive_scheduler
         if name == "ambient_presence":
             return self.services.get("ambient_presence")
+        if name == "retention_scheduler":
+            return self.services.get("retention_scheduler")
         return None
 
     def get_module_states(self):
@@ -563,6 +576,10 @@ class MistyCareApplication:
                     speech_service.shutdown()
                 except Exception:
                     logger.warning("Speech service shutdown did not complete cleanly: %s", service_name)
+
+        retention = self.services.get("retention_scheduler")
+        if retention is not None:
+            retention.stop()
 
         ambient = self.services.get("ambient_presence")
         if ambient is not None:

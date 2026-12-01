@@ -53,6 +53,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | New `test_dashboard_manual` (10.x) plus the full suite; dashboard checked by hand in a browser | All 41 offline tests pass. |
 | 2026-12-01 | New `test_reports_manual` (6.1–6.7) plus the full suite | All 42 offline tests pass. |
 | 2026-12-01 | New `test_system_scenarios_manual` (13.4–13.6) and `test_governance_manual` (12.x); `python -m tests.run_all_tests` | 44 passed, 0 failed, 3 live tests skipped. |
+| 2026-12-01 | Installed vosk 0.3.45 and reportlab 4.5.1; added the standard retention policy and scheduler | 44 passed (the PDF export now renders in the test). |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
@@ -64,8 +65,7 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 - **Software roadmap complete and verified (2026-12-01):** 2.x, 3.x, 4.x, 5.x, 6.x, 7.x, 9.x, 10.x, 12.x and 13.x (except 13.7). 44 offline tests pass, plus one live DeepSeek run.
 - **Waiting on the owner:**
   - Run `python scripts/create_api_token.py` (the dashboard and API need it).
-  - Optionally install `requirements-speech.txt` and a Vosk model (real speech recognition), and `requirements-reporting.txt` (PDF reports).
-  - Decide on automatic retention periods.
+  - Approve downloading a Vosk speech model (the package is installed; the model is a separate download).
 - **Next (🤖):** Phase 12 real Misty 2 integration (section 8) and 13.7 hardware validation, when the robot is available and real-robot work is authorized.
 - **Out of scope:** Phase 14 / Branch 10 (Gen 2 hardware).
 ---
@@ -186,14 +186,14 @@ The result is a NEEDS_REVIEW event that includes the detector's limitation. It n
 | 6.4 | Maintenance & uptime report | ✅ 2026-12-01 | Runtime intervals and backup history. **New:** module errors and degraded-status reports per module, taken from diagnostics. |
 | 6.5 | Home activity heatmap | ✅ 2026-12-01 (time) / 🤖 (spatial) | **New:** weekday × hour grid in **local time** (it used to be UTC hours only, which was 8 hours off for Malaysia), with a "not occupancy" note. Spatial (room) heatmaps need location sensing (🤖). |
 | 6.6 | Natural language summary | ✅ 2026-12-01 | Local narrative plus an opt-in DeepSeek narrative from aggregates only. **New:** summary validation (`validate_ai_summary`). The AI text is discarded if it contains any number not in the report, or wording that implies a diagnosis, an emotional state, a confirmed emergency or verified medication intake. |
-| 6.7 | Report generation & export | ✅ 2026-12-01 (JSON/CSV) / ⛔ PDF | Generation, storage, history, retrieval, JSON and CSV export. **PDF is blocked on the owner:** it needs `pip install -r requirements-reporting.txt` (`reportlab`), and the test renders and checks the PDF automatically once it is installed. |
+| 6.7 | Report generation & export | ✅ 2026-12-01 | Generation, storage, history, retrieval, JSON, CSV and **PDF** (`reportlab` 4.5.1 installed 2026-12-01; the test renders a valid PDF). |
 | | Test | | `tests/test_reports_manual.py` (seeds a known month and checks every section, privacy and AI validation). |
 
 # 7. Branch 6: Speech & Voice Intelligence
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 7.1 | Speech-to-text | ✅ 2026-12-01 (offline) | `speech/speech_to_text.py`. Offline Vosk only: the unverified `utterpy` pin was replaced by `vosk==0.3.45`, and the backend is injectable. WAV validation; recognition errors are contained and never expose paths or exception text; `NO_SPEECH_RECOGNIZED` and `LOW_CONFIDENCE` (<0.5) statuses; statistics and real-time factor. Tested with a fake recognizer. **Owner action:** to use real recognition, `pip install -r requirements-speech.txt`, download a Vosk model and set `SPEECH_MODEL_PATH`; then check accuracy for your language. |
+| 7.1 | Speech-to-text | ✅ 2026-12-01 (offline) | `speech/speech_to_text.py`. Offline Vosk only (`vosk==0.3.45` installed in `.venv` 2026-12-01; it replaced the unverified `utterpy` pin), injectable backend, WAV validation, contained errors, `NO_SPEECH_RECOGNIZED` / `LOW_CONFIDENCE` (<0.5), statistics. **Remaining:** download a Vosk language model and set `SPEECH_MODEL_PATH`, then check real accuracy. |
 | 7.2 | Text-to-speech | ✅ 2026-12-01 | `speech/speech_output.py`. Speaks the Markdown-free `speech_text` from 2.7.4. Voice configuration covers speech rate 0.5–2.0, pitch 0.5–2.0 and volume 0–100 (validated). Playback control: `stop()`. Estimated SPEAKING/IDLE playback state. `RobotInterface` gained optional `set_voice` and `stop_speaking`, which the simulation implements. API: `GET/PUT /api/v1/voice/settings`, `POST /api/v1/voice/stop`. Real Misty playback is 🤖 (8.4). |
 | 7.3 | Voice interaction pipeline | ✅ 2026-12-01 | New `speech/voice_pipeline.py` (`VoiceInteractionPipeline`), which `/api/v1/voice/chat` now calls; the logic used to sit in the HTTP route. Steps: WAV → VAD → STT → companion/AI → optional speech. Outcomes: RESPONDED, NO_SPEECH, LOW_CONFIDENCE (asks the user to repeat; uncertain text never reaches the AI), AI_FAILED (speaks the engine fallback), INTERRUPTED. |
 | 7.4 | Voice activity detection | ✅ 2026-12-01 | `speech/voice_activity.py`. Speech and silence detection, segmentation, a minimum speech length and pause bridging. The pipeline uses it to skip STT and AI on silent audio. Live microphone capture is 🤖: in deployment audio comes from Misty 2's microphones (8.6). |
@@ -247,7 +247,7 @@ This branch is applied progressively. It is not a final feature.
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 12.1 | Privacy management | ✅ 2026-12-01 | Data minimization, plus metadata-only diagnostics and audits (exception text never stored, verified). **New:** on-demand retention (`memory/retention_service.py`, `POST /api/v1/system/retention`, admin only). It defaults to a dry run; it removes old conversations, closed safety events and old reminder history; it never touches open events; it is audited. Nothing is deleted automatically. **Owner decision pending:** whether to schedule it and with what periods. |
+| 12.1 | Privacy management | ✅ 2026-12-01 | Data minimization, plus metadata-only diagnostics and audits (exception text never stored, verified). **Owner retention policy (decided 2026-12-01), runs automatically once a day:** IMPORTANT data is kept **6 months** (saved memories in use, medication reminders and history, closed safety events). EVERYDAY data is kept **1 month** (chat history, switched-off memories, finished general reminders and history, diagnostics). Open safety events and active reminders are never deleted. Every deletion is audited. Code: `memory/retention_service.py` (`apply_standard_policy`, `RetentionScheduler`). Controls: `.env` `RETENTION_ENABLED` / `RETENTION_IMPORTANT_DAYS` / `RETENTION_EVERYDAY_DAYS`, the `retention_scheduler` module switch, and `POST /api/v1/system/retention/standard` (dry run by default). |
 | 12.2 | Database protection | ✅ 2026-12-01 | Integrity-checked local backups, read-only verify, path-traversal and outside-project protections (tested). **Fixed 2026-12-01:** SQLite handles were never closed, which locked backup files on Windows, and the backup folder was created *before* the inside-project check. Also loopback-only API, admin/viewer tokens and lockout (9.7). Off-device copies are up to the owner. |
 | 12.3 | AI safety | ✅ 2026-12-01 | Context validation (2.5.13), response validation (2.7.4), uncertainty and safety-boundary rules in the system prompt (verified, and checked live in 2.7.7), prompt-injection resistance (memory as data, echo rejection). |
 | 12.4 | Surveillance safety | ✅ 2026-12-01 | Every detection is unverified, with temporal confirmation and false-positive handling (3.x); human review before escalation; limitations attached to each event. |
@@ -286,7 +286,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 8 | Safety & security sentinel | 3 | ✅ logic / 🤖 sensors |
 | 9 | Backend & API | 9 | ✅ |
 | 10 | Monitoring dashboard | 10 | ✅ |
-| 11 | Monthly report engine | 6 | ✅ (PDF pending install) |
+| 11 | Monthly report engine | 6 | ✅ |
 | 12 | Real Misty hardware | 8 | 🤖 next, needs the robot |
 | 13 | Testing, validation, deployment | 13 | ✅ (13.7 🤖) |
 | 14 | Gen 2 hardware | 11 | ✖ out of scope |

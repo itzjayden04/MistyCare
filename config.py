@@ -103,6 +103,12 @@ class Config:
     # Optional read-only token (GET only), e.g. for a family member's dashboard.
     BACKEND_VIEWER_TOKEN = os.getenv("BACKEND_VIEWER_TOKEN", "")
 
+    # Data retention (owner policy 2026-12-01): important data 6 months,
+    # everyday data 1 month. Set RETENTION_ENABLED=false to turn it off.
+    RETENTION_ENABLED = os.getenv("RETENTION_ENABLED", "true").strip().lower() != "false"
+    RETENTION_IMPORTANT_DAYS = int(os.getenv("RETENTION_IMPORTANT_DAYS", "180"))
+    RETENTION_EVERYDAY_DAYS = int(os.getenv("RETENTION_EVERYDAY_DAYS", "30"))
+
     # Optional offline Vosk model directory; no cloud speech fallback is used.
     SPEECH_MODEL_PATH = os.getenv("SPEECH_MODEL_PATH", "")
 

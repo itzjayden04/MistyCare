@@ -15,10 +15,10 @@ from config import BASE_DIR, Config
 from database import DatabaseManager
 from database.backup_service import DatabaseBackupService
 from database.data_audit_repository import DataManagementAuditRepository
-from database.schema import Conversation, ConversationMessage, Reminder, ReminderEvent, SafetyEvent
+from database.schema import Conversation, ConversationMessage, MemoryEntry, Reminder, ReminderEvent, SafetyEvent
 from database.session_manager import transactional_session
 from memory.data_management_service import PersonalDataManagementService
-from memory.retention_service import DataRetentionService
+from memory.retention_service import DataRetentionService, RetentionScheduler
 from monitoring.diagnostics import diagnostic_events
 from monitoring.error_handler import handle_error
 
@@ -101,6 +101,71 @@ def run_tests():
     audit = DataManagementAuditRepository().list_recent(20)
     assert any(a["action"] == "RETENTION_DELETE" and a["entity_type"] == "SESSION" for a in audit)
     print("Retention passed.")
+
+    # ------------------------------------------
+    # 12.1 Owner's standard policy: important 6 months, everyday 1 month
+    # ------------------------------------------
+    print("\n[12.1] Standard retention policy (180 / 30 days)...")
+    now = datetime.now(UTC)
+    d = lambda days: now - timedelta(days=days)  # noqa: E731
+    with transactional_session() as s:
+        keep_mem = MemoryEntry(category="PREFERENCE", content="likes tea", is_active=True,
+                               created_at=d(100), updated_at=d(100))
+        old_mem = MemoryEntry(category="PREFERENCE", content="old fact", is_active=True,
+                              created_at=d(200), updated_at=d(200))
+        off_mem = MemoryEntry(category="GENERAL", content="switched off", is_active=False,
+                              created_at=d(40), updated_at=d(40))
+        chat_old = Conversation(title="last month", status="COMPLETED", created_at=d(40), updated_at=d(40))
+        chat_new = Conversation(title="this week", status="ACTIVE", created_at=d(3), updated_at=d(3))
+        med_done_recent = Reminder(title="m1", message="m", kind="MEDICATION", status="COMPLETED",
+                                   scheduled_at=d(100), created_at=d(100), updated_at=d(100))
+        med_done_old = Reminder(title="m2", message="m", kind="MEDICATION", status="COMPLETED",
+                                scheduled_at=d(200), created_at=d(200), updated_at=d(200))
+        gen_done_old = Reminder(title="g1", message="m", kind="GENERAL", status="CANCELLED",
+                                scheduled_at=d(40), created_at=d(40), updated_at=d(40))
+        med_active = Reminder(title="m3", message="m", kind="MEDICATION", status="ACTIVE",
+                              scheduled_at=d(1), created_at=d(300), updated_at=d(1))
+        s.add_all([keep_mem, old_mem, off_mem, chat_old, chat_new, med_done_recent, med_done_old,
+                   gen_done_old, med_active])
+        s.flush()
+        s.add(ConversationMessage(conversation_id=chat_old.id, role="USER", content="x", created_at=d(40)))
+        s.add(ConversationMessage(conversation_id=chat_new.id, role="USER", content="y", created_at=d(3)))
+        s.add(ReminderEvent(reminder_id=med_active.id, event_type="ACKNOWLEDGED", details="TAKEN", created_at=d(100)))
+        s.add(ReminderEvent(reminder_id=med_active.id, event_type="ACKNOWLEDGED", details="TAKEN", created_at=d(200)))
+        ids = {name: obj.id for name, obj in (("keep_mem", keep_mem), ("old_mem", old_mem), ("off_mem", off_mem),
+                                               ("chat_old", chat_old), ("chat_new", chat_new),
+                                               ("med_done_recent", med_done_recent), ("med_done_old", med_done_old),
+                                               ("gen_done_old", gen_done_old), ("med_active", med_active))}
+
+    assert retention.apply_standard_policy(everyday_days=200, important_days=180)["success"] is False
+    preview = retention.apply_standard_policy()
+    print(preview)
+    assert preview["important_days"] == 180 and preview["everyday_days"] == 30
+    counts = preview["would_delete"]
+    assert counts["important_memories"] >= 1 and counts["everyday_memories"] >= 1
+    assert counts["finished_medication_reminders"] >= 1 and counts["finished_general_reminders"] >= 1
+    assert counts["medication_reminder_history"] >= 1 and counts["conversations"] >= 1
+    retention.apply_standard_policy(dry_run=False)
+    with transactional_session() as s:
+        kept = {name for name, row_id in ids.items()
+                if s.get({"keep_mem": MemoryEntry, "old_mem": MemoryEntry, "off_mem": MemoryEntry,
+                          "chat_old": Conversation, "chat_new": Conversation}.get(name, Reminder), row_id) is not None}
+        history_left = s.query(ReminderEvent).filter(ReminderEvent.reminder_id == ids["med_active"]).count()
+    print(sorted(kept))
+    assert kept == {"keep_mem", "chat_new", "med_done_recent", "med_active"}
+    assert history_left == 1  # medication history kept for 6 months, older entry removed
+
+    scheduler = RetentionScheduler(first_run_delay_seconds=3600)
+    assert scheduler.run_once()["success"] is True and scheduler.get_status()["last_run_at"]
+    assert scheduler.start()["success"] and scheduler.get_status()["running"]
+    assert scheduler.stop()["success"] and not scheduler.get_status()["running"]
+    with transactional_session() as s:
+        for model, key in ((MemoryEntry, "keep_mem"), (Conversation, "chat_new"),
+                           (Reminder, "med_done_recent"), (Reminder, "med_active")):
+            row = s.get(model, ids[key])
+            if row is not None:
+                s.delete(row)
+    print("Standard retention policy passed.")
 
     # ------------------------------------------
     # 12.6 Data management: export, delete, audit
