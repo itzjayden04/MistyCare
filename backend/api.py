@@ -83,6 +83,12 @@ class VoiceActivityRequest(APIRequest):
     audio_wav_base64: str = Field(min_length=1, max_length=5_333_336)
 
 
+class ReminderEscalationRequest(APIRequest):
+    enabled: bool
+    repeat_minutes: int = Field(default=10, ge=1, le=240)
+    max_escalations: int = Field(default=2, ge=0, le=5)
+
+
 class ReminderCreateRequest(APIRequest):
     title: str = Field(min_length=1, max_length=200)
     message: str = Field(min_length=1, max_length=4000)
@@ -798,6 +804,20 @@ def create_app(runtime=None, api_token=None):
     @app.get("/api/v1/reminder-events", dependencies=[Depends(require_access_token)])
     def list_recent_reminder_events(request: Request, limit: int = Query(default=100, ge=1, le=500)):
         return _service_result(_component(request, "reminders").list_recent_events(limit))
+
+    @app.get("/api/v1/reminders/escalation", dependencies=[Depends(require_access_token)])
+    def get_reminder_escalation(request: Request):
+        return {"success": True, "escalation": _component(request, "reminders").get_escalation_settings()}
+
+    @app.put("/api/v1/reminders/escalation", dependencies=[Depends(require_access_token)])
+    def update_reminder_escalation(payload: ReminderEscalationRequest, request: Request):
+        return _service_result(_component(request, "reminders").configure_escalation(
+            payload.enabled, payload.repeat_minutes, payload.max_escalations,
+        ))
+
+    @app.get("/api/v1/reminders/adherence", dependencies=[Depends(require_access_token)])
+    def get_medication_adherence(request: Request, days: int = Query(default=30, ge=1, le=366)):
+        return _service_result(_component(request, "reminders").get_adherence_summary(days))
 
     @app.get("/api/v1/reminders/{reminder_id}", dependencies=[Depends(require_access_token)])
     def get_reminder(reminder_id: int, request: Request):

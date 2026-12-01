@@ -294,6 +294,14 @@ class MistyCareApplication:
             notification_service=reminder_notifications,
         )
         quiet_hours_service = QuietHoursService()
+
+        def user_busy():
+            """True while the user is mid-interaction (voice turn, routine or speech)."""
+            return (
+                speech_interaction.get_status().get("active") is True
+                or movement_service.get_status().get("running") is True
+                or speech_output.get_playback_state().get("state") == "SPEAKING"
+            )
         proactive_engagement = ProactiveEngagementService(
             speech_output=speech_output,
             mode=robot_mode,
@@ -334,11 +342,7 @@ class MistyCareApplication:
             "ambient_presence": AmbientPresenceService(
                 self.robot,
                 quiet_hours_provider=quiet_hours_service.is_active,
-                busy_provider=lambda: (
-                    speech_interaction.get_status().get("active") is True
-                    or movement_service.get_status().get("running") is True
-                    or speech_output.get_playback_state().get("state") == "SPEAKING"
-                ),
+                busy_provider=user_busy,
                 mode=robot_mode,
             ),
             "copycat_game": copycat_game,
@@ -367,6 +371,7 @@ class MistyCareApplication:
             # it never represents sensor detection.
             presence_provider=simulated_presence.is_present,
             quiet_hours_provider=quiet_hours_service.is_active,
+            busy_provider=user_busy,
         )
         self.reminder_scheduler.start()
         self.system_monitor.register_module(

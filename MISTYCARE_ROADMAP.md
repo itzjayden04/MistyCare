@@ -47,6 +47,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | New `test_ai_intelligence_manual` (2.8) plus the full suite | All 35 offline tests pass. |
 | 2026-12-01 | New `test_speech_voice_manual` (7.1–7.6) plus the full suite | All 36 offline tests pass. |
 | 2026-12-01 | New `test_companion_manual` (4.1–4.10) plus the full suite | All 37 offline tests pass. |
+| 2026-12-01 | New `test_reminders_manual` (5.1–5.7) plus the full suite | All 38 offline tests pass. |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
@@ -59,8 +60,9 @@ How to run a test: `python -m tests.<test_name>` from the project root inside `.
 - **Completed:** 2.8 AI Intelligence Expansion ✅ 2026-12-01
 - **Completed:** Phase 5 Speech & Voice (section 7) ✅ 2026-12-01
 - **Completed:** Phase 6 Companion & Interaction (section 4) ✅ 2026-12-01
-- **Current task:** Phase 7: Smart Reminders (section 5)
-- **Next:** Phase 8: Safety & Security Sentinel (section 3)
+- **Completed:** Phase 7 Smart Reminders (section 5) ✅ 2026-12-01
+- **Current task:** Phase 8: Safety & Security Sentinel (section 3)
+- **Next:** Phase 9: Backend & API (section 9)
 
 ---
 
@@ -151,13 +153,14 @@ Simulation code only. Detection inputs are hardware or sensor dependent. Nothing
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 5.1 | Scheduled reminders | 🔷 | One-time, daily and weekly; CRUD (create, read, update, delete). |
-| 5.2 | Presence-aware delivery | 🔷 / 🤖 | Uses temporary *simulated* presence. Real presence detection needs hardware. |
-| 5.3 | Multi-modal escalation | 🔷 / 🤖 | Speech plus simulated LED and expression. Configurable escalation is ⬜. |
-| 5.4 | Context-aware timing | 🔷 (partial) | Time zones, snooze and quiet-hours deferral. Contextual timing is ⬜. |
-| 5.5 | Reminder + micro-interaction | 🔷 | Optional neutral spoken follow-up. |
-| 5.6 | Medication adherence tracking | 🔷 | User-reported TAKEN / SKIPPED / UNCERTAIN. Never infers that medication was taken. |
-| 5.7 | Reminder management interface | 🔷 | API and dashboard. |
+| 5.1 | Scheduled reminders | ✅ 2026-12-01 | Create, edit, delete and cancel; one-time, daily and weekly; persisted in SQLite; validated input (timezone-aware times, priority 1–5, length limits). |
+| 5.2 | Presence-aware delivery | ✅ 2026-12-01 (simulated presence) / 🤖 | Reminders that need presence wait until presence is set. Delivery states run PENDING → DELIVERING → DISPATCHED / RETRY (backoff) → FAILED after max attempts. Presence is a temporary manual input; real presence detection needs sensors (8.6). |
+| 5.3 | Multi-modal escalation | ✅ 2026-12-01 (simulation) | Speech plus LED/expression by priority, cleared on acknowledge, snooze or cancel. **New:** configurable escalation (`configure_escalation`, `GET/PUT /api/v1/reminders/escalation`). An unacknowledged reminder is repeated ("Reminder again: …") every *repeat_minutes* (default 10) with a more urgent colour, up to *max_escalations* (default 2), and logged as `ESCALATED` / `LEVEL_n` events. |
+| 5.4 | Context-aware timing | ✅ 2026-12-01 | Quiet-hours deferral, snooze, priority ordering. **New:** busy deferral. While the user is mid-voice-turn, a movement routine is running or Misty is speaking, only priority-1 reminders are delivered and the rest wait. |
+| 5.5 | Reminder + micro-interaction | ✅ 2026-12-01 | After acknowledgement, an optional neutral spoken follow-up. It never claims a task was done. |
+| 5.6 | Medication adherence tracking | ✅ 2026-12-01 | TAKEN / SKIPPED / UNCERTAIN as reported by the user (medication only). **New, bug fix:** an unacknowledged or failed *recurring* reminder used to stay stuck and never fire again. It now rolls forward to the next occurrence and records `MISSED`. **New:** `get_adherence_summary(days)` and `GET /api/v1/reminders/adherence` give per-medication counts and a user-reported taken rate, with an explicit "not verified" note. Feeding this into the monthly report is covered by 6.1. |
+| 5.7 | Reminder management interface | ✅ 2026-12-01 | API list, status, edit and history; an event feed without reminder text; dashboard controls (the dashboard UI itself is reviewed in 10.5). |
+| | Test | | `tests/test_reminders_manual.py` (5.1–5.7; refuses to run on the real database). |
 
 # 6. Branch 5: Monthly Report Engine
 
@@ -230,7 +233,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 
 | # | Item | Status | Notes |
 | --- | --- | --- | --- |
-| 13.1 | Unit testing | 🔶 | 37 offline manual tests cover 2.1–2.8, 4 and 7. Codex-written modules have none. |
+| 13.1 | Unit testing | 🔶 | 38 offline manual tests cover 2.1–2.8, 4, 5 and 7. Codex-written modules have none. |
 | 13.2 | Integration testing | ⬜ | |
 | 13.3 | System testing | 🔶 | The bootstrap suite covers start-up, shutdown and initialization failure. |
 | 13.4 | Simulation testing | ⬜ | |
@@ -251,7 +254,7 @@ Standing rules: never log, print or expose `.env` secrets. No live-provider call
 | 4 | AI conversation engine | 2.7, 2.8 | ✅ |
 | 5 | Speech & voice | 7 | ✅ (offline; real model is the owner's step) |
 | 6 | Companion & interaction | 4 | ✅ (simulation) |
-| 7 | Smart reminders | 5 | 🔷 |
+| 7 | Smart reminders | 5 | ✅ (simulated presence) |
 | 8 | Safety & security sentinel | 3 | 🔷 / 🤖 |
 | 9 | Backend & API | 9 | 🔷 |
 | 10 | Monitoring dashboard | 10 | 🔷 |

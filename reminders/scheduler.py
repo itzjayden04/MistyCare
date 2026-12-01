@@ -20,6 +20,7 @@ class ReminderScheduler:
         interval_seconds=15,
         batch_size=50,
         quiet_hours_provider=None,
+        busy_provider=None,
     ):
         self.logger = setup_logger("MistyCare.ReminderScheduler")
         if reminder_service is None or not callable(
@@ -38,6 +39,7 @@ class ReminderScheduler:
         self.reminder_service = reminder_service
         self.presence_provider = presence_provider
         self.quiet_hours_provider = quiet_hours_provider
+        self.busy_provider = busy_provider if callable(busy_provider) else None
         self._quiet_hours_active = False
         self.interval_seconds = float(interval_seconds)
         self.batch_size = batch_size
@@ -105,6 +107,11 @@ class ReminderScheduler:
                 }
                 if self.quiet_hours_provider is not None:
                     delivery_options["quiet_hours_active"] = quiet_hours_active
+                if self.busy_provider is not None:
+                    try:
+                        delivery_options["busy"] = self.busy_provider() is True
+                    except Exception:
+                        delivery_options["busy"] = False
                 self._last_result = self.reminder_service.deliver_due_reminders(**delivery_options)
                 if not isinstance(self._last_result, dict) or self._last_result.get("success") is not True:
                     self.logger.warning("Reminder polling returned an unsuccessful result.")

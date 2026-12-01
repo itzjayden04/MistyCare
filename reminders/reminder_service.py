@@ -17,7 +17,8 @@ class ReminderService:
     MAX_BATCH_SIZE = 100
 
     def __init__(self, repository=None, speech_output=None, max_attempts=3, retry_delay_seconds=60,
-                 notification_service=None):
+                 notification_service=None, escalation_enabled=True,
+                 escalation_repeat_minutes=10, max_escalations=2):
         self.logger = setup_logger("MistyCare.ReminderService")
         self.repository = repository or ReminderRepository()
         self.speech_output = speech_output
@@ -32,6 +33,35 @@ class ReminderService:
             raise ValueError("retry_delay_seconds must be a non-negative number.")
         self.max_attempts = max_attempts
         self.retry_delay_seconds = float(retry_delay_seconds)
+        configured = self.configure_escalation(
+            escalation_enabled, escalation_repeat_minutes, max_escalations
+        )
+        if not configured["success"]:
+            raise ValueError(configured["error"])
+
+    # ==========================================
+    # ESCALATION CONFIGURATION (5.3)
+    # ==========================================
+
+    def configure_escalation(self, enabled, repeat_minutes=10, max_escalations=2):
+        """Repeat an unacknowledged reminder, with a stronger notice, up to a limit."""
+        if not isinstance(enabled, bool):
+            return {"success": False, "error": "enabled must be a boolean."}
+        if not isinstance(repeat_minutes, int) or isinstance(repeat_minutes, bool) or not 1 <= repeat_minutes <= 240:
+            return {"success": False, "error": "repeat_minutes must be an integer from 1 to 240."}
+        if not isinstance(max_escalations, int) or isinstance(max_escalations, bool) or not 0 <= max_escalations <= 5:
+            return {"success": False, "error": "max_escalations must be an integer from 0 to 5."}
+        self.escalation_enabled = enabled
+        self.escalation_repeat_minutes = repeat_minutes
+        self.max_escalations = max_escalations
+        return {"success": True, "escalation": self.get_escalation_settings()}
+
+    def get_escalation_settings(self):
+        return {
+            "enabled": self.escalation_enabled,
+            "repeat_minutes": self.escalation_repeat_minutes,
+            "max_escalations": self.max_escalations,
+        }
 
     @staticmethod
     def _utc_datetime(value, field_name="scheduled_at"):
@@ -151,8 +181,14 @@ class ReminderService:
             handle_error("ReminderService", exc)
             return {"success": False, "due_reminders": [], "error": str(exc)}
 
-    def deliver_due_reminders(self, now=None, presence_available=False, limit=100, quiet_hours_active=False):
-        """Claim due reminders and attempt robot speech; callers schedule polling."""
+    def deliver_due_reminders(self, now=None, presence_available=False, limit=100, quiet_hours_active=False,
+                              busy=False):
+        """Claim due reminders and attempt robot speech; callers schedule polling.
+
+        Context-aware timing (5.4): during quiet hours nothing is delivered; while
+        the user is busy (mid-conversation or robot speaking) only priority-1
+        reminders are delivered and the rest wait for the next poll.
+        """
         if self.speech_output is None:
             return {"success": False, "error": "Speech output service is unavailable."}
         try:
@@ -161,17 +197,27 @@ class ReminderService:
                 raise ValueError("presence_available must be a boolean.")
             if not isinstance(quiet_hours_active, bool):
                 raise ValueError("quiet_hours_active must be a boolean.")
+            if not isinstance(busy, bool):
+                raise ValueError("busy must be a boolean.")
             if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= self.MAX_BATCH_SIZE:
                 raise ValueError("limit must be an integer from 1 to 100.")
 
+            missed = self.repository.roll_forward_missed(now)
+            for reminder_id in missed:
+                if self.notification_service is not None:
+                    self._clear_visual_notice(reminder_id, "MISSED")
+            max_priority = 1 if busy else None
             all_due = self.repository.get_due(now, limit, presence_available=True)
+            deferred_busy = 0
+            if busy:
+                deferred_busy = sum(1 for reminder in all_due if reminder["priority"] > 1)
             deferred_count = sum(
                 1 for reminder in all_due
                 if reminder["requires_presence"] and not presence_available
             )
             claimed = (
                 [] if quiet_hours_active
-                else self.repository.claim_due(now, limit, presence_available)
+                else self.repository.claim_due(now, limit, presence_available, max_priority=max_priority)
             )
             outcomes = []
             for reminder in claimed:
@@ -220,16 +266,95 @@ class ReminderService:
                         visual_result.get("success") is True if visual_result is not None else False
                     ),
                 })
+            escalations = []
+            if not quiet_hours_active:
+                escalations = self._escalate(now, max_priority)
             return {
                 "success": True,
                 "claimed_count": len(claimed),
                 "deferred_for_presence": deferred_count,
                 "deferred_for_quiet_hours": len(all_due) if quiet_hours_active else 0,
+                "deferred_while_busy": deferred_busy,
+                "missed_rolled_forward": len(missed),
+                "escalations": escalations,
                 "outcomes": outcomes,
             }
         except Exception as exc:
             handle_error("ReminderService", exc)
             return {"success": False, "error": "Due reminders could not be delivered."}
+
+    def _escalate(self, now, max_priority=None):
+        """Re-notify unacknowledged reminders with an escalated notice (5.3)."""
+        if not self.escalation_enabled or self.max_escalations == 0:
+            return []
+        candidates = self.repository.escalation_candidates(
+            now,
+            repeat_after=timedelta(minutes=self.escalation_repeat_minutes),
+            max_escalations=self.max_escalations,
+            max_priority=max_priority,
+        )
+        results = []
+        for reminder in candidates:
+            level = reminder["escalation_level"]
+            try:
+                speech = self.speech_output.speak("Reminder again: " + reminder["message"])
+                spoken = isinstance(speech, dict) and speech.get("success") is True
+            except Exception:
+                spoken = False
+            visual = False
+            if self.notification_service is not None:
+                try:
+                    escalated_priority = max(1, reminder["priority"] - level)
+                    visual = self.notification_service.notify(reminder["id"], escalated_priority).get("success") is True
+                except Exception:
+                    visual = False
+            self.repository.record_event(
+                reminder["id"], "ESCALATED" if spoken else "ESCALATION_FAILED", f"LEVEL_{level}"
+            )
+            if spoken:
+                self.repository.mark_notice(reminder["id"], now)
+            results.append({"reminder_id": reminder["id"], "level": level,
+                            "spoken": spoken, "visual_notification": visual})
+        return results
+
+    def get_adherence_summary(self, days=30, now=None):
+        """User-reported medication adherence history (5.6).
+
+        Counts only what the user reported (TAKEN / SKIPPED / UNCERTAIN /
+        ACKNOWLEDGED) plus reminders that passed unacknowledged (MISSED).
+        Nothing here infers that a medication was or was not actually taken.
+        """
+        try:
+            if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 366:
+                raise ValueError("days must be an integer from 1 to 366.")
+            now = self._utc_datetime(now, "now") if now is not None else datetime.now(timezone.utc)
+            since = now - timedelta(days=days)
+            rows = self.repository.medication_acknowledgements(since)
+            per_reminder = {}
+            totals = {"TAKEN": 0, "SKIPPED": 0, "UNCERTAIN": 0, "ACKNOWLEDGED": 0, "MISSED": 0, "SNOOZED": 0}
+            for row in rows:
+                outcome = row["details"] if row["event_type"] == "ACKNOWLEDGED" else row["event_type"]
+                if outcome not in totals:
+                    continue
+                entry = per_reminder.setdefault(row["reminder_id"], {
+                    "reminder_id": row["reminder_id"], "title": row["title"],
+                    **{key: 0 for key in totals},
+                })
+                entry[outcome] += 1
+                totals[outcome] += 1
+            reported = totals["TAKEN"] + totals["SKIPPED"] + totals["UNCERTAIN"]
+            return {
+                "success": True,
+                "days": days,
+                "totals": totals,
+                "user_reported_taken_rate": round(totals["TAKEN"] / (reported + totals["MISSED"]), 3)
+                if reported + totals["MISSED"] else None,
+                "reminders": sorted(per_reminder.values(), key=lambda item: item["reminder_id"]),
+                "note": "Based only on user-reported acknowledgements; MistyCare does not verify medication intake.",
+            }
+        except Exception as exc:
+            handle_error("ReminderService", exc)
+            return {"success": False, "error": str(exc)}
 
     def acknowledge_reminder(
         self,
@@ -391,4 +516,5 @@ class ReminderService:
             "speech_output_available": self.speech_output is not None,
             "notification_service_available": self.notification_service is not None,
             "max_attempts": self.max_attempts,
+            "escalation": self.get_escalation_settings(),
         }

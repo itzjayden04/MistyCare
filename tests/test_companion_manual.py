@@ -10,6 +10,7 @@ import random
 import time
 from datetime import datetime, timedelta, timezone
 
+from config import BASE_DIR, Config
 from ai.companion_service import CompanionInteractionService
 from ai.conversation_engine import ConversationEngine
 from ai.reading_companion import ReadingCompanionService
@@ -53,6 +54,9 @@ def run_tests():
     print("TEST: COMPANION & INTERACTION (4.1 - 4.10)")
     print("==========================================\n")
 
+    # This test clears proactive-engagement history, so never run it on real data.
+    if Config.DATABASE_PATH.resolve() == (BASE_DIR / "data" / "mistycare.db").resolve():
+        raise SystemExit("Refusing to run: set DATABASE_PATH to a scratch database first.")
     assert DatabaseManager.initialize()
     memory = MemoryService()
     robot = connected_robot()
