@@ -48,6 +48,14 @@ This starts MistyCare and the API on `127.0.0.1:8000` (loopback only). Open `htt
 
 Stop it with `Ctrl+C`. Every worker shuts down and the runtime interval is recorded.
 
+### Talk to the real Misty
+
+```powershell
+python scripts/talk_to_misty.py
+```
+
+Press Enter, speak English while Misty's light is blue, and Misty answers aloud. Type `q` to quit. This is push-to-talk: Misty does not listen unless you press Enter. Audio is deleted after each turn; the conversation text is saved and sent to DeepSeek like any chat.
+
 ## 4. Test
 
 ```powershell

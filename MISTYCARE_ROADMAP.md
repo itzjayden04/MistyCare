@@ -208,10 +208,10 @@ Real adapter: `robot/misty_real.py` (`ROBOT_MODE=REAL`). Offline test: `tests/te
 | --- | --- | --- | --- |
 | 8.1 | Connection management | 🔶 | Connect verified on hardware; disconnect/reconnect tested offline only. |
 | 8.2 | Misty API integration | 🔶 | REST calls work; error handling tested offline only. |
-| 8.3 | Movement integration | 🔶 | Owner saw Misty move. On the first run only the right turn was visible; confirmation of both directions is pending. |
-| 8.4 | Speech output integration | 🔶 | Speech stage run by owner; confirmation that speaking and stop were heard is pending. |
+| 8.3 | Movement integration | ✅ 2026-12-01 | Owner confirmed both left and right turns. |
+| 8.4 | Speech output integration | ✅ 2026-12-01 | Owner confirmed Misty spoke and the second sentence was cut off. |
 | 8.5 | LED & expression integration | ✅ 2026-12-01 | Owner reported the light/face stage works. |
-| 8.6 | Sensor integration | ⬜ / 🤖 | Camera and microphone are not connected to MistyCare. |
+| 8.6 | Sensor integration | 🔶 | **Microphone:** push-to-talk written (`scripts/talk_to_misty.py`, `MistyRealRobot.record_audio`, `speech/audio_convert.py`), tested offline (`test_robot_listening_manual`); **not yet tried on hardware**. Camera ⬜ / 🤖. |
 | 8.7 | Robot state monitoring | 🔶 | Battery and version read from hardware (battery health 26%: worn). |
 | 8.8 | Simulation-to-hardware compatibility | 🔶 | Starts in REAL mode; owner reported the dashboard working. Still simulation-only: movement routines, copycat, ambient, proactive check-ins, reminder light notices, patrol, night watch, person observation, escalation, simulated presence. |
 

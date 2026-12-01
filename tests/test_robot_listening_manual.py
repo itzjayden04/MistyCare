@@ -1,0 +1,103 @@
+# ==========================================
+# MISTYCARE - ROBOT LISTENING TEST (OFFLINE)
+# Roadmap 8.6 + 7.3
+# ==========================================
+#
+# Fake Misty HTTP session and fake recognizer/companion: no robot,
+# microphone or AI call is used.
+
+import base64
+import io
+import struct
+import wave
+
+from robot.misty_real import MistyRealRobot
+from scripts.talk_to_misty import listen_once
+from speech.audio_convert import to_mono_pcm16
+
+
+def make_wav(tag, bits, channels, rate=48000, frames=480, level=0.5):
+    if tag == 3:
+        sample = struct.pack("<f", level)
+    else:
+        sample = int(level * (2 ** (bits - 1))).to_bytes(bits // 8, "little", signed=True)
+    data = sample * channels * frames
+    block = channels * bits // 8
+    fmt = struct.pack("<HHIIHH", tag, channels, rate, rate * block, block, bits)
+    body = b"WAVEfmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(data)) + data
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
+class Response:
+    def __init__(self, result):
+        self.result = result
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return {"result": self.result, "status": "Success"}
+
+
+class Session:
+    def __init__(self, audio):
+        self.audio, self.calls = audio, []
+
+    def request(self, method, url, json=None, timeout=None):
+        path = url.split(":80", 1)[1]
+        self.calls.append((method, path))
+        if path == "/api/device":
+            return Response({"robotVersion": "x"})
+        if method == "GET" and path.startswith("/api/audio?"):
+            return Response({"base64": base64.b64encode(self.audio).decode()})
+        return Response(True)
+
+
+class Pipeline:
+    def process(self, audio, conversation_id=None, speak_response=False):
+        with wave.open(io.BytesIO(audio)) as wav:
+            assert (wav.getnchannels(), wav.getsampwidth()) == (1, 2)
+        assert speak_response is True
+        return {"success": True, "outcome": "RESPONDED", "transcript": "hello",
+                "conversation": {"response": "Hi!", "conversation_id": 5}}
+
+
+def run_tests():
+    print("TEST: ROBOT LISTENING (offline)")
+
+    for tag, bits, channels in ((1, 16, 1), (1, 16, 2), (1, 24, 2), (1, 32, 4), (3, 32, 2)):
+        with wave.open(io.BytesIO(to_mono_pcm16(make_wav(tag, bits, channels)))) as wav:
+            assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, 48000)
+            assert wav.getnframes() == 480
+            value = struct.unpack("<h", wav.readframes(1))[0]
+            assert abs(value - 16384) <= 2, (tag, bits, channels, value)
+    for bad in (b"", b"junk" * 10, make_wav(1, 8, 1)):
+        try:
+            to_mono_pcm16(bad)
+            raise AssertionError("bad audio accepted")
+        except ValueError:
+            pass
+    print("Audio conversion passed.")
+
+    session = Session(make_wav(1, 16, 2))
+    robot = MistyRealRobot("10.0.0.5", session=session)
+    assert robot.record_audio(2) is None  # not connected yet
+    assert robot.connect()
+    session.calls.clear()
+    assert robot.record_audio(2, sleep=lambda s: None) == session.audio
+    methods = [(m, p.split("?")[0]) for m, p in session.calls]
+    assert methods == [("POST", "/api/audio/record/start"), ("POST", "/api/audio/record/stop"),
+                       ("GET", "/api/audio"), ("DELETE", "/api/audio")]
+    assert robot.record_audio(60) is None
+    print("Recording passed.")
+
+    robot.record_audio = lambda seconds: session.audio
+    conversation_id, result = listen_once(robot, Pipeline(), 2, None)
+    assert conversation_id == 5 and result["outcome"] == "RESPONDED"
+    print("Push-to-talk turn passed.")
+
+    print("ALL ROBOT LISTENING TESTS PASSED.")
+
+
+if __name__ == "__main__":
+    run_tests()

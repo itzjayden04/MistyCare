@@ -15,8 +15,10 @@ service works unchanged (8.8). Safety rules (12.5):
 - Status never exposes Wi-Fi keys, network IDs or serial numbers.
 """
 
+import base64
 import math
 import threading
+import time
 
 import requests
 
@@ -38,6 +40,8 @@ class MistyRealRobot(RobotInterface):
     }
     DRIVE_TIME_LIMIT_MS = 1500
     TIMEOUT_SECONDS = 5
+    RECORDING_NAME = "mistycare_listen.wav"
+    MAX_RECORD_SECONDS = 15
 
     def __init__(self, ip, port=80, max_speed_percent=20, session=None):
         if not isinstance(ip, str) or not ip.strip():
@@ -164,6 +168,37 @@ class MistyRealRobot(RobotInterface):
             return False
         self.voice = {"speech_rate": float(speech_rate), "pitch": float(pitch), "volume": int(volume)}
         return True
+
+    # ------------------------------------------------------------------
+    # Microphone (8.6)
+    # ------------------------------------------------------------------
+
+    def record_audio(self, seconds, sleep=time.sleep):
+        """Record from Misty's microphone and return the WAV bytes, or None.
+
+        The recording is deleted from the robot straight after it is fetched.
+        """
+        if not self.connected or not isinstance(seconds, (int, float)) \
+                or not 1 <= seconds <= self.MAX_RECORD_SECONDS:
+            return None
+        if not self._ok("POST", "/api/audio/record/start", {"FileName": self.RECORDING_NAME}):
+            return None
+        try:
+            sleep(seconds)
+        finally:
+            stopped = self._ok("POST", "/api/audio/record/stop")
+        if not stopped:
+            return None
+        sleep(0.5)  # give Misty a moment to finish writing the file
+        try:
+            result = self._request("GET", f"/api/audio?FileName={self.RECORDING_NAME}&Base64=true")
+            encoded = result.get("base64") if isinstance(result, dict) else None
+            return base64.b64decode(encoded) if encoded else None
+        except ValueError:
+            self.last_error = "InvalidAudio"
+            return None
+        finally:
+            self._request("DELETE", f"/api/audio?FileName={self.RECORDING_NAME}")
 
     # ------------------------------------------------------------------
     # LED and expressions (8.5)
