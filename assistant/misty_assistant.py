@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 from assistant import intents
 from assistant.reactions import ReactionEngine
+from assistant.tiers import ALERT_SPEECH, DETECTION_KIND
 from monitoring.error_handler import handle_error
 from monitoring.logger import setup_logger
 from speech.audio_convert import to_mono_pcm16
@@ -301,9 +302,11 @@ class MistyAssistant:
                 text, moment = f"Here's your reminder: {payload.get('text', task.title)}.", "REMINDER"
                 self._notify(task.title, "INFO", "REMINDER")
             elif kind == "HELP":
-                text, moment = ("I'm here. If this is an emergency, please call 999 now, or ask someone "
-                                "nearby for help."), "ALERT"
+                text, moment = ("I'm here. If this is an emergency, please call 999 now, or 994 for a fire, "
+                                "or ask someone nearby for help."), "ALERT"
                 self._notify("Help request heard by Misty.", "CRITICAL", "SAFETY")
+            elif kind == "SAFETY_ALERT":
+                text, moment = ALERT_SPEECH.get(task.kind, ALERT_SPEECH["SAFETY"]), "ALERT"
             elif kind == "CHARGING":
                 text, moment = payload.get("text", "My battery is low. Please put me on my charger."), "LOW_BATTERY"
             elif kind == "ROUTINE":
@@ -319,6 +322,15 @@ class MistyAssistant:
         payload["spoken"] = text
         self.reactions.react(moment)
         self._say(text)
+
+    def raise_detection(self, detection_type, severity, event_id):
+        """A safety detection becomes a tier-1 timeline task so Misty reacts at once."""
+        kind = DETECTION_KIND.get(detection_type)
+        if kind is None or severity not in ("HIGH", "CRITICAL", "MEDIUM"):
+            return None
+        added = self.timeline.add(f"Safety: {kind.replace('_', ' ').lower()}", kind=kind, duration_minutes=1,
+                                  payload={"type": "SAFETY_ALERT", "event_id": event_id})
+        return added.get("task")
 
     # ------------------------------------------------------------------
     # Robot care (item 7)

@@ -371,9 +371,13 @@ class MistyCareApplication:
             "safety_events": safety_event_service,
             "detection_pipeline": DetectionPipeline(
                 safety_event_service,
-                on_record=lambda kind, severity, event_id: notifications.notify(
-                    f"Safety: {kind.replace('_', ' ').lower()} needs review (event {event_id})",
-                    level="CRITICAL" if severity == "CRITICAL" else "WARNING", category="SAFETY"),
+                on_record=lambda kind, severity, event_id: (
+                    notifications.notify(
+                        f"Safety: {kind.replace('_', ' ').lower()} needs review (event {event_id})",
+                        level="CRITICAL" if severity == "CRITICAL" else "WARNING", category="SAFETY"),
+                    self.services.get("assistant") and self.services["assistant"].raise_detection(
+                        kind, severity, event_id),
+                ),
             ),
             "smoke_alarm_detector": SmokeAlarmT3Detector(),
             "fall_detector": FallDetector(),

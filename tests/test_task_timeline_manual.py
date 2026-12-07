@@ -24,7 +24,7 @@ def run_tests():
 
     # Blocks may overlap; the view marks overlaps.
     story = tl.add("Tell a story", kind="ACTIVITY", duration_minutes=10)["task"]
-    walk = tl.add("Walk reminder", kind="REMINDER", start_at=T0 + timedelta(minutes=5), duration_minutes=5)["task"]
+    walk = tl.add("Walk reminder", kind="HEALTH_REMINDER", start_at=T0 + timedelta(minutes=5), duration_minutes=5)["task"]
     later = tl.add("Ambient glow", kind="AMBIENT", start_at=T0 + timedelta(minutes=30), duration_minutes=5)["task"]
     view = tl.view()
     by_id = {t["id"]: t for t in view["tasks"]}
@@ -114,6 +114,18 @@ def run_tests():
         with transactional_session() as s:
             s.query(AssistantTaskRecord).delete()
         print("Persistence passed.")
+
+    # Every event kind belongs to exactly one of the four tiers.
+    from assistant.tiers import CATALOGUE, DETECTION_KIND, catalogue
+    from surveillance.detection_pipeline import PROFILES
+    assert {t for t, _ in CATALOGUE.values()} == {1, 2, 3, 4}
+    assert set(PROFILES) <= set(DETECTION_KIND)  # every safety detection maps to a timeline kind
+    assert all(kind in CATALOGUE for kind in DETECTION_KIND.values())
+    assert [e["tier"] for e in catalogue()] == sorted(e["tier"] for e in catalogue())
+    for kind, tier in (("SMOKE_ALARM", 1), ("CHARGING", 1), ("MEDICATION", 2), ("HEALTH_REMINDER", 2),
+                       ("REMINDER", 3), ("CONVERSATION", 3), ("CHECK_IN", 4), ("PATROL", 4)):
+        assert CATALOGUE[kind][0] == tier, kind
+    print("Tier catalogue passed.")
 
     print("ALL TASK TIMELINE TESTS PASSED.")
 

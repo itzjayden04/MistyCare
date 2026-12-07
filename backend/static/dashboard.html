@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Misty · MistyCare</title>
+  <title>MistyCare</title>
   <style>
     :root { color-scheme: light; --ink:#173042; --muted:#5b7180; --line:#d5e1e6; --panel:#fff; --canvas:#f2f7f8; --teal:#087e83; --red:#a63c48; --amber:#936400; }
     * { box-sizing:border-box; }
@@ -54,7 +54,8 @@
     .app { display:grid; grid-template-columns:232px 1fr; grid-template-rows:56px 1fr; height:100vh; }
     .topbar { grid-column:1 / -1; display:flex; align-items:center; gap:14px; padding:0 18px; background:#000; color:#fff; border-bottom:1px solid #222; }
     .brand { display:flex; align-items:center; gap:10px; min-width:196px; }
-    .brand img { height:30px; width:auto; filter:grayscale(1) brightness(1.6); }
+    .brand img { height:34px; width:auto; display:block; }
+    .brand img + div { display:none; }
     .wordmark { font-weight:800; letter-spacing:.32em; font-size:1.05rem; }
     .brand small { color:#9a9a9a; letter-spacing:.06em; font-size:.72rem; display:block; }
     .topbar .spacer { flex:1; }
@@ -559,8 +560,8 @@
       logo.alt = "Misty";
       logo.src = "/dashboard/logo";
       const word = el("div");
-      word.append(el("div", "MISTY", "wordmark"), el("small", "MistyCare control"));
-      logo.addEventListener("error", () => logo.remove());
+      word.append(el("div", "MISTYCARE", "wordmark"));
+      logo.addEventListener("error", () => logo.remove());  // fall back to the text wordmark
       brand.append(logo, word);
       const mode = el("span", "OFFLINE", "pill");
       mode.id = "shell-mode";
@@ -701,11 +702,17 @@
       };
       $("notif-read-all").addEventListener("click", async () => { try { await hub.api("/api/v1/notifications/read", { method: "POST", body: JSON.stringify({}) }); await loadNotifications(); } catch (error) { hub.notice(error.message, true); } });
 
+      // Timeline block types come from the server's full tier catalogue.
+      const loadKinds = async () => {
+        const data = await hub.api("/api/v1/timeline/tiers"), select = form.elements.kind, current = select.value;
+        select.replaceChildren(...data.events.map((e) => { const o = el("option", `T${e.tier} · ${e.description}`); o.value = e.kind; return o; }));
+        if ([...select.options].some((o) => o.value === current)) select.value = current;
+      };
       const loadMode = async () => { const r = await hub.api("/api/v1/robot"); mode.textContent = `${r.state.mode} · ${r.state.connected ? "CONNECTED" : "DISCONNECTED"}`; mode.className = r.state.connected ? "pill ok" : "pill"; };
 
       let timer = null;
       const refresh = async () => { const results = await Promise.allSettled([loadAssistant(), loadTimeline(), loadNotifications(), loadMode()]); const bad = results.find((r) => r.status === "rejected"); if (bad) hub.notice(bad.reason.message, true); };
-      window.addEventListener("mistycare:connected", () => { refresh(); if (timer === null) timer = setInterval(refresh, 4000); });
+      window.addEventListener("mistycare:connected", () => { loadKinds().catch(() => {}); refresh(); if (timer === null) timer = setInterval(refresh, 4000); });
       window.addEventListener("mistycare:refresh", refresh);
       window.addEventListener("mistycare:disconnected", () => { if (timer !== null) { clearInterval(timer); timer = null; } tasks = []; badge.style.display = "none"; mode.textContent = "OFFLINE"; mode.className = "pill"; for (const id of ["assistant-state", "tl-lanes", "tl-list", "notif-list"]) $(id).replaceChildren(el("p", "Disconnected.", "empty")); drawerList.replaceChildren(); });
     })();

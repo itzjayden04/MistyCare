@@ -25,13 +25,7 @@ import threading
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
-TIERS = {1: "SAFETY", 2: "HEALTH", 3: "USER_REQUEST", 4: "BACKGROUND"}
-DEFAULT_TIER_BY_KIND = {
-    "SAFETY": 1, "CHARGING": 1,
-    "MEDICATION": 2, "REMINDER": 2,
-    "CONVERSATION": 3, "ACTIVITY": 3, "READING": 3, "ROUTINE": 3, "CUSTOM": 3,
-    "AMBIENT": 4, "CHECK_IN": 4,
-}
+from assistant.tiers import DEFAULT_TIER_BY_KIND, TIER_NAMES as TIERS  # full event catalogue
 ACTIVE = {"PLANNED", "RUNNING", "PAUSED"}
 FINISHED = {"DONE", "CANCELLED", "EXPIRED"}
 

@@ -56,9 +56,13 @@ def parse(transcript, now_local=None):
         return {"action": "CONTROL", "control": "DESCRIBE_PLAN"}
     if re.search(r"\b(battery|charge level|how much power)\b", text):
         return {"action": "CONTROL", "control": "BATTERY"}
-    if re.search(r"\b(help me|emergency|i fell|i have fallen|can't breathe|cannot breathe|chest pain)\b", text):
-        return {"action": "TASK", "kind": "SAFETY", "title": "Help request", "duration": 1,
+    if re.search(r"\b(help me|emergency|i fell|i have fallen|can't breathe|cannot breathe|chest pain|fire)\b", text):
+        return {"action": "TASK", "kind": "HELP_REQUEST", "title": "Help request", "duration": 1,
                 "payload": {"type": "HELP"}}
+    if re.search(r"\b(i feel|i'm feeling|i am feeling|feeling)\b.*\b(sick|unwell|dizzy|ill|pain|bad|sad|lonely|down|tired)\b"
+                 r"|\b(not feeling well|don't feel well|do not feel well)\b", text):
+        return {"action": "TASK", "kind": "WELLBEING_CHECK", "title": "Wellbeing check", "duration": 3,
+                "payload": {"type": "CHAT", "text": str(transcript).strip()[:2000], "wellbeing": True}}
 
     reminder = re.search(r"\bremind me (?:to )?(.+)", text)
     if reminder:
@@ -66,7 +70,13 @@ def parse(transcript, now_local=None):
         when = parse_when(body, now_local)
         what = re.sub(r"\b(in \S+(?: \S+)? (?:minutes?|min|hours?)|at \S+(?::\d{2})?(?: ?o'? ?clock)?(?: ?(?:am|pm|a m|p m|in the \w+|tonight))?)\b", "", body)
         what = " ".join(what.split()) or "your reminder"
-        kind = "MEDICATION" if re.search(r"\b(medicine|medication|pill|pills|tablet|tablets|insulin)\b", body) else "REMINDER"
+        if re.search(r"\b(medicine|medication|pill|pills|tablet|tablets|insulin)\b", body):
+            kind = "MEDICATION"
+        elif re.search(r"\b(water|drink|eat|meal|lunch|dinner|breakfast|exercise|walk|stretch|doctor|"
+                       r"clinic|appointment|rest|sleep|blood pressure)\b", body):
+            kind = "HEALTH_REMINDER"
+        else:
+            kind = "REMINDER"
         if when is None:
             return {"action": "CONTROL", "control": "ASK_TIME", "what": what}
         return {"action": "TASK", "kind": kind, "title": f"Reminder: {what}"[:200], "start": when,
@@ -78,6 +88,9 @@ def parse(transcript, now_local=None):
             return {"action": "TASK", "kind": "ACTIVITY", "title": f"{activity.title()}", "duration": 3,
                     "payload": {"type": "ACTIVITY", "activity": activity,
                                 "topic": topic.group(1)[:100] if topic else None}}
+    if re.search(r"\b(copycat|play a game|game)\b", text):
+        return {"action": "TASK", "kind": "GAME", "title": "Copycat game", "duration": 3,
+                "payload": {"type": "CHAT", "text": "Let's play a simple word game."}}
     if re.search(r"\b(dance|celebrate|celebration)\b", text):
         return {"action": "TASK", "kind": "ROUTINE", "title": "Dance", "duration": 1,
                 "payload": {"type": "ROUTINE", "routine": "CELEBRATION"}}

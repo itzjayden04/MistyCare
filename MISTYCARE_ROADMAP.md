@@ -308,11 +308,11 @@ The sequence is the intended order, not a strict dependency graph. 🔷 items mo
 | R1 | Microphone always on for "Hello Misty" | 🔶 built, not yet tried on hardware | `assistant/misty_assistant.py` starts automatically in REAL mode (`ASSISTANT_ENABLED`). 4 s clips; nothing before the wake phrase is shown, saved or sent. Misty cannot hear while it is speaking. |
 | R2 | Asks what to do; blue light while capturing the request | 🔶 | "Hi! What can I do for you?" (or "Yes? I'm working on …" when busy). |
 | R3 | Green while working, still listening | 🔶 | Dim white = waiting, blue = listening, green = working. |
-| R4 | Interruption decided by importance tiers | ✅ offline | `assistant/timeline.py`: 1 safety, 2 health, 3 user requests, 4 background; higher tier pauses, paused task resumes ("Now, back to …"); same tier waits. `tests/test_task_timeline_manual.py`, `tests/test_misty_assistant_manual.py`. |
+| R4 | Interruption decided by importance tiers | ✅ offline | Full event catalogue in `assistant/tiers.py` (28 event kinds, each in exactly one tier; every safety-detection type maps to a tier-1 kind and makes Misty react). `assistant/timeline.py`: 1 safety, 2 health, 3 user requests, 4 background; higher tier pauses, paused task resumes ("Now, back to …"); same tier waits. `tests/test_task_timeline_manual.py`, `tests/test_misty_assistant_manual.py`. |
 | R5 | Editable task timeline of overlapping blocks | ✅ offline | Add/move/resize/re-tier/cancel via API and dashboard; overlaps shown; saved in SQLite (`assistant/task_store.py`). |
 | R6 | Human-like reactions while acting | 🔶 | `assistant/reactions.py`: face, LED, head tilt and arm gestures per moment (wake, listening, thinking, joke, reminder, paused, done, low battery). Head/arms added to the real adapter; not yet seen on hardware. |
 | R7 | Robot care: obstacle avoidance, charging reminder | 🔶 | Charging reminder (below 20 %, critical below 10 %, repeats at most every 30 min) tested offline. Obstacle avoidance relies on Misty's built-in hazard system (bump and distance sensors stop driving) plus the 20 % speed cap and 1.5 s auto-stop. |
-| R8 | Notifications panel; web-app dashboard, black & white, Misty logo | ✅ browser-checked | Toolbar, sidebar with 10 pages, notifications bell and page, assistant + timeline page. Logo: put `misty-logo.png` / `.svg` / `.jpg` in `backend/static/` (a "MISTY" wordmark shows until then). |
+| R8 | Notifications panel; web-app dashboard, black & white, Misty logo | ✅ browser-checked | Toolbar, sidebar with 10 pages, notifications bell and page, assistant + timeline page. Logo: minimalist white-on-black MISTYCARE wordmark (`backend/static/misty-logo.svg`). |
 
 # Codex work audit (2026-12-01)
 

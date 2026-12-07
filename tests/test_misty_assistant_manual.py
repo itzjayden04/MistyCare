@@ -118,7 +118,10 @@ def run_tests():
     assert intents.parse("remind me to drink water", now)["control"] == "ASK_TIME"
     assert intents.parse("stop")["control"] == "CANCEL_CURRENT"
     assert intents.parse("what are you doing")["control"] == "DESCRIBE_PLAN"
-    assert intents.parse("help me I fell")["kind"] == "SAFETY"
+    assert intents.parse("help me I fell")["kind"] == "HELP_REQUEST"
+    assert intents.parse("remind me to drink water in 5 minutes", now)["kind"] == "HEALTH_REMINDER"
+    assert intents.parse("remind me to call mum in 5 minutes", now)["kind"] == "REMINDER"
+    assert intents.parse("I'm feeling dizzy")["kind"] == "WELLBEING_CHECK"
     assert intents.parse("how is the weather")["kind"] == "CONVERSATION"
     assert intents.parse("")["action"] == "NONE"
     print("Intents passed.")
@@ -216,6 +219,19 @@ def run_tests():
     assistant.step()
     assert "call 999" in said[-1] and notes.list()[0]["level"] == "CRITICAL"
     print("Help request passed.")
+
+    # A camera/audio safety detection becomes a tier-1 task that interrupts.
+    mono[0] += 30
+    assistant.step()  # help request finishes
+    rec.queue = ["tell me a story"]
+    assistant.handle_wake()
+    assistant.step()
+    task = assistant.raise_detection("SMOKE_ALARM", "CRITICAL", 7)
+    assert task["tier"] == 1 and task["kind"] == "SMOKE_ALARM"
+    assistant.step()
+    assert "smoke alarm" in said[-1] and "994" in said[-1]
+    assert assistant.raise_detection("SMOKE_ALARM", "LOW", 8) is None
+    print("Detection alert passed.")
 
     # ---------------- start refuses without a microphone or a model ----------------
     sim = MistySimulation()

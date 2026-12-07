@@ -372,8 +372,7 @@ class StandardRetentionRequest(APIRequest):
 
 class TimelineTaskRequest(APIRequest):
     title: str = Field(min_length=1, max_length=200)
-    kind: Literal["SAFETY", "CHARGING", "MEDICATION", "REMINDER", "CONVERSATION", "ACTIVITY", "READING",
-                  "ROUTINE", "CUSTOM", "AMBIENT", "CHECK_IN"] = "CUSTOM"
+    kind: str = Field(default="CUSTOM", pattern=r"^[A-Z_]{2,30}$")
     start_at: datetime | None = None
     duration_minutes: float = Field(default=5, ge=0.1, le=1440)
     tier: int | None = Field(default=None, ge=1, le=4)
@@ -596,6 +595,11 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     def get_assistant(request: Request):
         return {"success": True, **_component(request, "assistant").get_status()}
 
+    @app.get("/api/v1/timeline/tiers", dependencies=[Depends(require_access_token)])
+    def get_timeline_tiers():
+        from assistant.tiers import catalogue
+        return {"success": True, "events": catalogue()}
+
     @app.get("/api/v1/timeline", dependencies=[Depends(require_access_token)])
     def get_timeline(request: Request, hours: int = Query(default=24, ge=1, le=168),
                      include_finished: bool = False):
@@ -604,7 +608,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     @app.post("/api/v1/timeline", dependencies=[Depends(require_admin)])
     def add_timeline_task(payload: TimelineTaskRequest, request: Request):
         text = payload.note or payload.title
-        task_payload = {"type": "REMINDER", "text": text} if payload.kind in ("REMINDER", "MEDICATION") \
+        task_payload = {"type": "REMINDER", "text": text} if payload.kind in ("REMINDER", "MEDICATION", "HEALTH_REMINDER") \
             else {"type": "CHAT", "text": text} if payload.kind == "CONVERSATION" else {"type": "CUSTOM"}
         return _service_result(_component(request, "timeline").add(
             payload.title, kind=payload.kind, start_at=payload.start_at, duration_minutes=payload.duration_minutes,
