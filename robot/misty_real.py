@@ -272,22 +272,34 @@ class MistyRealRobot(RobotInterface):
         path = "/api/faces/recognition/start" if enabled else "/api/faces/recognition/stop"
         return self.connected and self._ok("POST", path)
 
-    TOF_POSITIONS = {"front": {"Center", "Left", "Right"}, "back": {"Back"}}
+    # Range sensors look ahead/behind; edge sensors look down for drop-offs.
+    TOF_RANGE = {"front": {"Center", "Left", "Right"}, "back": {"Back"}}
+    TOF_EDGE = {"front": {"DownFrontLeft", "DownFrontRight"}, "back": {"DownBackLeft", "DownBackRight"}}
+    NO_TARGET_M = 1.0   # range sensors report a non-zero status when nothing is in range
+    DROP_OFF_M = 0.06   # floor further away than this under an edge sensor = drop-off
 
-    def get_clearance(self, direction, timeout=2.0, connect=None):
-        """Shortest valid time-of-flight distance (metres) in that direction, or None."""
-        positions = self.TOF_POSITIONS.get(direction)
-        if not self.connected or positions is None:
+    def get_clearance(self, direction, timeout=4.0, connect=None):
+        """Free distance (metres) in that direction from Misty's time-of-flight sensors.
+
+        Returns None when the sensors did not report (unknown = not safe),
+        0.0 when an edge sensor sees a drop-off, otherwise the nearest distance
+        any range sensor reports (valid or low-confidence).
+        (Owner test 2026-12-07: low-confidence readings, status 102, were
+        discarded, so open space looked like "no reading" and Misty never drove.)
+        """
+        ranges, edges = self.TOF_RANGE.get(direction), self.TOF_EDGE.get(direction)
+        if not self.connected or ranges is None:
             return None
         import json as _json
         if connect is None:
             from websockets.sync.client import connect
         readings, deadline = {}, time.monotonic() + timeout
+        wanted = ranges | edges
         try:
             with connect(self.pubsub_url, open_timeout=3) as socket:
                 socket.send(_json.dumps({"Operation": "subscribe", "Type": "TimeOfFlight",
                                          "DebounceMs": 100, "EventName": "MistyCareClearance"}))
-                while time.monotonic() < deadline and set(readings) != positions:
+                while time.monotonic() < deadline and not wanted <= set(readings):
                     try:
                         raw = socket.recv(timeout=max(0.1, deadline - time.monotonic()))
                     except TimeoutError:
@@ -298,16 +310,27 @@ class MistyRealRobot(RobotInterface):
                         continue
                     if not isinstance(message, dict):
                         continue
-                    position = message.get("sensorPosition")
-                    distance = message.get("distanceInMeters")
-                    if position in positions and message.get("status", 0) == 0 \
-                            and isinstance(distance, (int, float)) and distance > 0:
-                        readings[position] = float(distance)
-                socket.send(_json.dumps({"Operation": "unsubscribe", "EventName": "MistyCareClearance"}))
+                    position, distance = message.get("sensorPosition"), message.get("distanceInMeters")
+                    if position in wanted and isinstance(distance, (int, float)):
+                        readings[position] = (float(distance), message.get("status", 0))
+                try:
+                    socket.send(_json.dumps({"Operation": "unsubscribe", "EventName": "MistyCareClearance"}))
+                except Exception:
+                    pass
         except Exception:
             self.last_error = "ClearanceUnavailable"
             return None
-        return min(readings.values()) if readings else None
+        range_readings = [readings[p] for p in ranges if p in readings]
+        edge_readings = [readings[p] for p in edges if p in readings]
+        if not range_readings or not edge_readings:
+            return None  # a sensor group did not report: unknown, so not safe
+        if any(status == 0 and distance > self.DROP_OFF_M for distance, status in edge_readings):
+            return 0.0  # drop-off (table edge, stairs)
+        # Conservative: a low-confidence reading (non-zero status) still counts as a
+        # possible obstacle at the distance it reports. In open space those readings
+        # are long (0.8-0.9 m on the real robot), so driving is still allowed.
+        distances = [distance for distance, _ in range_readings if distance > 0]
+        return min(distances) if distances else self.NO_TARGET_M
 
     @property
     def pubsub_url(self):

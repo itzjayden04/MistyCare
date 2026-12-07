@@ -422,6 +422,14 @@ class MistyAssistant:
                 moment = ALERT_MOMENT.get(task.kind, "ALERT")
             elif kind == "CHARGING":
                 text, moment = payload.get("text", "My battery is low. Please put me on my charger."), "LOW_BATTERY"
+            elif kind == "MOVE" and self.motion is not None:
+                move = payload.get("action")
+                check = self.motion.check(move)
+                if check is None:
+                    threading.Thread(target=self.motion.perform, args=(move,), daemon=True).start()
+                    text, moment = "Okay!", "SPEAKING"
+                else:
+                    text, moment = self.motion.explain(check), "WORRIED"
             elif kind == "ROUTINE" and self.motion is not None:
                 check = self.motion.check("dance")
                 if check is None:
@@ -443,8 +451,9 @@ class MistyAssistant:
         self.reactions.react(moment)
         self._say(text)
         if action and self.motion is not None:
-            # Move while talking; the motion controller runs every safety check.
-            threading.Thread(target=self.motion.perform, args=(action,), daemon=True).start()
+            # Move while talking; the motion controller runs every safety check
+            # and says why if it refuses a wheel move.
+            threading.Thread(target=self.motion.perform, args=(action, True), daemon=True).start()
 
     def raise_detection(self, detection_type, severity, event_id):
         """A safety detection becomes a tier-1 timeline task so Misty reacts at once."""

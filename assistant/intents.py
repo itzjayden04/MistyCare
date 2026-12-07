@@ -88,6 +88,19 @@ def parse(transcript, now_local=None):
             return {"action": "TASK", "kind": "ACTIVITY", "title": f"{activity.title()}", "duration": 3,
                     "payload": {"type": "ACTIVITY", "activity": activity,
                                 "topic": topic.group(1)[:100] if topic else None}}
+    moves = (
+        (r"\b(move|go|come|roll|drive) (forward|forwards|closer|ahead|here|to me)\b|\bcome (here|closer)\b", "come_closer"),
+        (r"\b(move|go|roll|drive) back(ward|wards)?\b|\bback up\b", "back_up"),
+        (r"\bturn (to the |to your )?left\b", "turn_left"),
+        (r"\bturn (to the |to your )?right\b", "turn_right"),
+        (r"\blook around\b", "look_around"),
+        (r"\bwave\b", "wave"),
+        (r"\bnod\b", "nod"),
+    )
+    for pattern, move in moves:
+        if re.search(pattern, text):
+            return {"action": "TASK", "kind": "ROUTINE", "title": move.replace("_", " ").capitalize(),
+                    "duration": 0.5, "payload": {"type": "MOVE", "action": move}}
     if re.search(r"\b(copycat|play a game|game)\b", text):
         return {"action": "TASK", "kind": "GAME", "title": "Copycat game", "duration": 3,
                 "payload": {"type": "CHAT", "text": "Let's play a simple word game."}}

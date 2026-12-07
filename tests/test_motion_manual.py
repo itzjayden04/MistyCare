@@ -109,17 +109,39 @@ def run_tests():
     real = MistyRealRobot("10.0.0.5", session=object())
     real.connected = True
     tof = lambda pos, d, status=0: json.dumps({"message": {"sensorPosition": pos, "distanceInMeters": d, "status": status}})  # noqa: E731
-    socket = Socket(["registered", tof("Center", 1.2), tof("Left", 0.8), tof("Right", 0.4, status=1),
-                     tof("Right", 0.9), tof("Back", 0.2)])
+    floor = [tof("DownFrontLeft", 0.024), tof("DownFrontRight", 0.025)]
+    socket = Socket(["registered", tof("Center", 1.2), tof("Left", 0.8), tof("Right", 0.9)] + floor)
     assert real.get_clearance("front", timeout=1, connect=lambda url, open_timeout=None: socket) == 0.8
     assert socket.sent[0]["Type"] == "TimeOfFlight"
-    back = Socket([tof("Back", 0.3)])
+    # Low-confidence readings (status 102) still count, at the distance they report:
+    # open space (long readings) allows driving, a close one blocks it (real robot values).
+    open_space = Socket([tof("Center", 0.9, 102), tof("Left", 0.78, 102), tof("Right", 0.9, 102)] + floor)
+    assert real.get_clearance("front", timeout=1, connect=lambda url, open_timeout=None: open_space) == 0.78
+    near = Socket([tof("Back", 0.186, 102), tof("DownBackLeft", 0.03), tof("DownBackRight", 0.03)])
+    assert real.get_clearance("back", timeout=1, connect=lambda url, open_timeout=None: near) == 0.186
+    # Drop-off under the front edge sensors -> 0 (never drive forward).
+    cliff = Socket([tof("Center", 1.5), tof("Left", 1.5), tof("Right", 1.5),
+                    tof("DownFrontLeft", 0.30), tof("DownFrontRight", 0.025)])
+    assert real.get_clearance("front", timeout=1, connect=lambda url, open_timeout=None: cliff) == 0.0
+    # Edge sensors silent -> unknown -> no drive.
+    no_edge = Socket([tof("Center", 1.5), tof("Left", 1.5), tof("Right", 1.5)])
+    assert real.get_clearance("front", timeout=0.3, connect=lambda url, open_timeout=None: no_edge) is None
+    back = Socket([tof("Back", 0.3), tof("DownBackLeft", 0.02), tof("DownBackRight", 0.02)])
     assert real.get_clearance("back", timeout=1, connect=lambda url, open_timeout=None: back) == 0.3
     empty = Socket([])
     assert real.get_clearance("front", timeout=0.2, connect=lambda url, open_timeout=None: empty) is None
     print("Distance sensors passed.")
 
     assert set(ACTIONS) >= {"nod", "wave", "turn_left", "come_closer", "back_up", "dance"}
+
+    # Direct movement commands and spoken reasons when Misty refuses.
+    from assistant import intents
+    for said, move in (("move forward", "come_closer"), ("come here misty", "come_closer"),
+                       ("misty move backward", "back_up"), ("turn left please", "turn_left")):
+        assert intents.parse(said)["payload"] == {"type": "MOVE", "action": move}, said
+    assert "29 centimetres in front of me" in MotionController.explain("obstacle 0.29 m front")
+    assert "drop-off" in MotionController.explain("obstacle 0.00 m front")
+    assert "charger" in MotionController.explain("Misty is on its charger")
     print("ALL AUTONOMOUS MOVEMENT TESTS PASSED.")
 
 

@@ -110,12 +110,32 @@ class MotionController:
             return f"obstacle {clearance:.2f} m {direction}"
         return None
 
-    def perform(self, name):
+    @staticmethod
+    def explain(reason):
+        """A short spoken explanation for a refused move."""
+        if reason.startswith("obstacle"):
+            distance = float(reason.split()[1])
+            where = "behind" if reason.endswith("back") else "in front of"
+            if distance <= 0:
+                return "I can't move that way. There's a drop-off, so I'll stay here."
+            return (f"I can't move that way safely. Something is about {round(distance * 100)} "
+                    f"centimetres {where} me.")
+        return {
+            "Misty is on its charger": "I'm on my charger, so I'll stay here.",
+            "a safety alert is active": "I'll stay still during the safety alert.",
+            "moved too recently": "Give me a few seconds before I move again.",
+            "autonomous movement is switched off": "Moving by myself is switched off in the dashboard.",
+        }.get(reason, "I can't check that it's safe to move right now, so I'll stay here.")
+
+    def perform(self, name, explain_refusal=False):
         name = str(name or "").strip().lower()
         with self._lock:
             reason = self.check(name)
             if reason is not None:
                 self._log(name, False, reason)
+                if explain_refusal and ACTIONS.get(name, (None, False))[1] and self.notifications is not None:
+                    self.notifications.notify(f"Move '{name}' skipped: {reason}.", level="INFO", category="MOTION",
+                                              speak=self.explain(reason), moment="WORRIED")
                 return {"success": False, "action": name, "reason": reason}
             _, wheels, _, steps = ACTIONS[name]
             if wheels:
