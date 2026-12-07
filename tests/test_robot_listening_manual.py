@@ -88,6 +88,8 @@ def run_tests():
     methods = [(m, p.split("?")[0]) for m, p in session.calls]
     assert methods == [("POST", "/api/audio/record/start"), ("POST", "/api/audio/record/stop"),
                        ("GET", "/api/audio"), ("DELETE", "/api/audio")]
+    names = {p.split("FileName=")[1].split("&")[0] for m, p in session.calls if "FileName=" in p}
+    assert len(names) == 1  # one file per recording, read and deleted
     assert robot.record_audio(60) is None
     print("Recording passed.")
 

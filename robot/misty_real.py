@@ -65,6 +65,8 @@ class MistyRealRobot(RobotInterface):
         self.voice = {"speech_rate": 1.0, "pitch": 1.0, "volume": 80}
         self.device = {}
         self.last_error = None
+        self._mic_lock = threading.Lock()  # Misty records one thing at a time
+        self._recordings = 0
 
     # ------------------------------------------------------------------
     # HTTP helpers (8.2)
@@ -83,6 +85,8 @@ class MistyRealRobot(RobotInterface):
             return body.get("result") if isinstance(body, dict) else body
         except Exception as exc:
             self.last_error = type(exc).__name__
+            # Path only (no bodies): enough to see which robot call failed.
+            logger.warning("Misty API call failed: %s %s (%s)", method, path.split("?")[0], type(exc).__name__)
             handle_error("MistyReal", RuntimeError(f"Misty API call failed: {method} {path}"))
             return None
 
@@ -186,24 +190,29 @@ class MistyRealRobot(RobotInterface):
         if not self.connected or not isinstance(seconds, (int, float)) \
                 or not 1 <= seconds <= self.MAX_RECORD_SECONDS:
             return None
-        if not self._ok("POST", "/api/audio/record/start", {"FileName": self.RECORDING_NAME}):
-            return None
-        try:
-            sleep(seconds)
-        finally:
-            stopped = self._ok("POST", "/api/audio/record/stop")
-        if not stopped:
-            return None
-        sleep(0.5)  # give Misty a moment to finish writing the file
-        try:
-            result = self._request("GET", f"/api/audio?FileName={self.RECORDING_NAME}&Base64=true")
-            encoded = result.get("base64") if isinstance(result, dict) else None
-            return base64.b64decode(encoded) if encoded else None
-        except ValueError:
-            self.last_error = "InvalidAudio"
-            return None
-        finally:
-            self._request("DELETE", f"/api/audio?FileName={self.RECORDING_NAME}")
+        with self._mic_lock:
+            self._recordings += 1
+            name = f"mistycare_listen_{self._recordings % 4}.wav"  # never reuse a file still being read
+            if not self._ok("POST", "/api/audio/record/start", {"FileName": name}):
+                # A recording may be stuck from an earlier failure: stop it so the next try works.
+                self._request("POST", "/api/audio/record/stop")
+                return None
+            try:
+                sleep(seconds)
+            finally:
+                stopped = self._ok("POST", "/api/audio/record/stop")
+            if not stopped:
+                return None
+            sleep(0.5)  # give Misty a moment to finish writing the file
+            try:
+                result = self._request("GET", f"/api/audio?FileName={name}&Base64=true")
+                encoded = result.get("base64") if isinstance(result, dict) else None
+                return base64.b64decode(encoded) if encoded else None
+            except ValueError:
+                self.last_error = "InvalidAudio"
+                return None
+            finally:
+                self._request("DELETE", f"/api/audio?FileName={name}")
 
     # ------------------------------------------------------------------
     # LED and expressions (8.5)

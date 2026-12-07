@@ -149,7 +149,7 @@ class MistyAssistant:
         pending = None  # transcription of the previous clip, running in the background
         while not self._stop.is_set():
             try:
-                if self._speaking() or self.state == "LISTENING":
+                if self._speaking() or self.state in ("GREETING", "LISTENING"):
                     pending = None
                     self._sleep(0.3)  # do not hear ourselves
                     continue
@@ -196,6 +196,7 @@ class MistyAssistant:
         """Item 2: greet, ask what to do (blue light), hear the request, plan it."""
         self.stats["wake_words"] += 1
         current = self.timeline.current()
+        self._set_state("GREETING")  # wake-word listening pauses until the request is heard
         self.reactions.react("WAKE_GREET")  # happy face + wave, cyan: "I heard you, I'm answering"
         prompt = (f"Yes? I'm working on {current['title'].lower()}. What do you need?"
                   if current else "Hi! What can I do for you?")
