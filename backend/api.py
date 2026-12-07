@@ -370,6 +370,28 @@ class StandardRetentionRequest(APIRequest):
     dry_run: bool = True
 
 
+class TimelineTaskRequest(APIRequest):
+    title: str = Field(min_length=1, max_length=200)
+    kind: Literal["SAFETY", "CHARGING", "MEDICATION", "REMINDER", "CONVERSATION", "ACTIVITY", "READING",
+                  "ROUTINE", "CUSTOM", "AMBIENT", "CHECK_IN"] = "CUSTOM"
+    start_at: datetime | None = None
+    duration_minutes: float = Field(default=5, ge=0.1, le=1440)
+    tier: int | None = Field(default=None, ge=1, le=4)
+    interruptible: bool = True
+    note: str | None = Field(default=None, max_length=500)
+
+
+class TimelineUpdateRequest(APIRequest):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    start_at: datetime | None = None
+    duration_minutes: float | None = Field(default=None, ge=0.1, le=1440)
+    tier: int | None = Field(default=None, ge=1, le=4)
+
+
+class NotificationReadRequest(APIRequest):
+    notification_id: int | None = Field(default=None, ge=1)
+
+
 class ModuleControlRequest(APIRequest):
     action: Literal["start", "stop"]
 
@@ -565,6 +587,47 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
         """Owner policy: important data 6 months, everyday data 1 month. Dry run by default."""
         from memory.retention_service import DataRetentionService
         return _service_result(DataRetentionService().apply_standard_policy(**payload.model_dump()))
+
+    # ------------------------------------------------------------------
+    # Assistant, task timeline and notifications (owner requirements 2026-12-07)
+    # ------------------------------------------------------------------
+
+    @app.get("/api/v1/assistant", dependencies=[Depends(require_access_token)])
+    def get_assistant(request: Request):
+        return {"success": True, **_component(request, "assistant").get_status()}
+
+    @app.get("/api/v1/timeline", dependencies=[Depends(require_access_token)])
+    def get_timeline(request: Request, hours: int = Query(default=24, ge=1, le=168),
+                     include_finished: bool = False):
+        return {"success": True, **_component(request, "timeline").view(hours, include_finished)}
+
+    @app.post("/api/v1/timeline", dependencies=[Depends(require_admin)])
+    def add_timeline_task(payload: TimelineTaskRequest, request: Request):
+        text = payload.note or payload.title
+        task_payload = {"type": "REMINDER", "text": text} if payload.kind in ("REMINDER", "MEDICATION") \
+            else {"type": "CHAT", "text": text} if payload.kind == "CONVERSATION" else {"type": "CUSTOM"}
+        return _service_result(_component(request, "timeline").add(
+            payload.title, kind=payload.kind, start_at=payload.start_at, duration_minutes=payload.duration_minutes,
+            tier=payload.tier, interruptible=payload.interruptible, payload=task_payload))
+
+    @app.patch("/api/v1/timeline/{task_id}", dependencies=[Depends(require_admin)])
+    def update_timeline_task(task_id: int, payload: TimelineUpdateRequest, request: Request):
+        return _service_result(_component(request, "timeline").update(task_id, **payload.model_dump()))
+
+    @app.post("/api/v1/timeline/{task_id}/{action}", dependencies=[Depends(require_admin)])
+    def finish_timeline_task(task_id: int, action: Literal["cancel", "complete"], request: Request):
+        timeline = _component(request, "timeline")
+        result = timeline.cancel(task_id) if action == "cancel" else timeline.complete(task_id)
+        return _service_result(result)
+
+    @app.get("/api/v1/notifications", dependencies=[Depends(require_access_token)])
+    def list_notifications(request: Request, limit: int = Query(default=50, ge=1, le=300), unread_only: bool = False):
+        center = _component(request, "notifications")
+        return {"success": True, "unread": center.unread_count(), "notifications": center.list(limit, unread_only)}
+
+    @app.post("/api/v1/notifications/read", dependencies=[Depends(require_access_token)])
+    def read_notifications(payload: NotificationReadRequest, request: Request):
+        return _component(request, "notifications").mark_read(payload.notification_id)
 
     @app.get("/api/v1/system/security", dependencies=[Depends(require_admin)])
     def get_security_status(request: Request):

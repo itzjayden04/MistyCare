@@ -81,7 +81,7 @@ class DetectionPipeline:
 
     _TEXT = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
 
-    def __init__(self, event_service, clock=None, profiles=None):
+    def __init__(self, event_service, clock=None, profiles=None, on_record=None):
         self.logger = setup_logger("MistyCare.DetectionPipeline")
         self.event_service = event_service
         self.profiles = dict(profiles or PROFILES)
@@ -90,6 +90,7 @@ class DetectionPipeline:
         self._hits = defaultdict(deque)       # (type, zone) -> timestamps
         self._last_recorded = {}              # (type, zone) -> timestamp
         self._counts = defaultdict(lambda: defaultdict(int))
+        self.on_record = on_record if callable(on_record) else None
 
     def ingest(self, detection_type, confidence, source, zone=None):
         """Apply policy to one detector output. Returns the decision taken."""
@@ -149,6 +150,11 @@ class DetectionPipeline:
         with self._lock:
             self._counts[detection_type]["recorded"] += 1
         self.logger.info("Detection recorded for review. Type: %s; severity: %s.", detection_type, severity)
+        if self.on_record is not None:
+            try:
+                self.on_record(detection_type, severity, result["event"]["id"])
+            except Exception:
+                pass
         return self._decision(
             "RECORDED", detection_type, profile,
             event=result["event"], severity=severity,

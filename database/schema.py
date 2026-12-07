@@ -365,6 +365,16 @@ class FamiliarPerson(ModelBase):
     consent_confirmed = Column(Boolean, nullable=False, default=False)
 
 
+class AssistantTaskRecord(ModelBase):
+    """One block on Misty's task timeline, stored as JSON so the plan survives restarts."""
+
+    __tablename__ = "mistycare_assistant_tasks"
+
+    task_id = Column(Integer, nullable=False, unique=True)
+    status = Column(String(20), nullable=False)
+    task_json = Column(Text, nullable=False)
+
+
 class DiagnosticEvent(ModelBase):
     """Metadata-only module health and error event; no exception text is stored."""
 

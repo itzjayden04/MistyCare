@@ -1,0 +1,385 @@
+# ==========================================
+# MISTYCARE - ALWAYS-ON MISTY ASSISTANT
+# Owner requirements 2026-12-07, items 1-7
+# ==========================================
+
+"""Always listening for "Hello Misty", planning work on the task timeline.
+
+Two background threads:
+- listener: records short clips from Misty's microphone and waits for the
+  wake phrase. After "Hello Misty" it asks what to do (blue light), hears
+  the request, and turns it into a task on the timeline. It keeps listening
+  while tasks run (green light), except while Misty itself is speaking.
+- executor: advances the timeline every half second, runs the task that
+  should run now, pauses it when something more important arrives, resumes
+  it afterwards, and watches the battery.
+
+Privacy: clips before the wake phrase are never shown, saved or sent.
+Only the user's request after "Hello Misty" goes to the AI.
+"""
+
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+
+from assistant import intents
+from assistant.reactions import ReactionEngine
+from monitoring.error_handler import handle_error
+from monitoring.logger import setup_logger
+from speech.audio_convert import to_mono_pcm16
+
+logger = setup_logger("MistyCare.Assistant")
+
+WAKE_SECONDS = 4
+REQUEST_SECONDS = 6
+LOW_BATTERY = 20
+CRITICAL_BATTERY = 10
+BATTERY_CHECK_SECONDS = 300
+BATTERY_REMIND_MINUTES = 30
+
+
+class MistyAssistant:
+
+    def __init__(self, robot, recognizer, speech, timeline, companion=None, notifications=None,
+                 movements=None, wake_matcher=None, clock=None, monotonic=None, sleep=None):
+        from scripts.talk_to_misty import is_wake_phrase
+        self.robot = robot
+        self.recognizer = recognizer
+        self.speech = speech
+        self.timeline = timeline
+        self.companion = companion
+        self.notifications = notifications
+        self.movements = movements
+        self.is_wake = wake_matcher or is_wake_phrase
+        self.reactions = ReactionEngine(robot)
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._mono = monotonic or time.monotonic
+        self._sleep = sleep or time.sleep
+        self._stop = threading.Event()
+        self._threads = []
+        self._lock = threading.RLock()
+        self.state = "STOPPED"
+        self.busy_until = 0.0
+        self.conversation_id = None
+        self._last_battery_check = -1e9
+        self._last_battery_task = None
+        self.stats = {"wake_words": 0, "requests": 0, "not_understood": 0, "tasks_done": 0, "interruptions": 0}
+
+    # ------------------------------------------------------------------
+    # Lifecycle
+    # ------------------------------------------------------------------
+
+    def start(self):
+        if self._threads and any(t.is_alive() for t in self._threads):
+            return {"success": True, "message": "Assistant is already running."}
+        if not callable(getattr(self.robot, "record_audio", None)):
+            return {"success": False, "error": "This robot has no microphone access (use ROBOT_MODE=REAL)."}
+        if not getattr(self.recognizer, "initialized", False):
+            return {"success": False, "error": "Speech recognition is unavailable; check SPEECH_MODEL_PATH."}
+        self._stop.clear()
+        self._threads = [threading.Thread(target=self._listen_loop, name="MistyListener", daemon=True),
+                         threading.Thread(target=self._execute_loop, name="MistyExecutor", daemon=True)]
+        for thread in self._threads:
+            thread.start()
+        self._set_state("IDLE")
+        self._notify("Misty is listening for \"Hello Misty\".", "SUCCESS")
+        return {"success": True, "message": "Assistant started."}
+
+    def stop(self, timeout=8):
+        self._stop.set()
+        for thread in self._threads:
+            thread.join(timeout=timeout)
+        self._threads = []
+        self.state = "STOPPED"
+        try:
+            self.speech.stop()
+            self.robot.set_led(0, 0, 0)
+        except Exception:
+            pass
+        return {"success": True, "message": "Assistant stopped."}
+
+    def get_status(self):
+        alive = any(t.is_alive() for t in self._threads)
+        return {
+            "module": "MistyAssistant",
+            "running": alive,
+            "worker_running": alive,
+            "state": self.state if alive else "STOPPED",
+            "current_task": self.timeline.current(),
+            "statistics": dict(self.stats),
+        }
+
+    # ------------------------------------------------------------------
+    # Listening (items 1-3)
+    # ------------------------------------------------------------------
+
+    def _listen_loop(self):
+        failures = 0
+        while not self._stop.is_set():
+            try:
+                if self._speaking():
+                    self._sleep(0.3)  # do not hear ourselves
+                    continue
+                transcript = self._hear(WAKE_SECONDS)
+                if transcript is None:
+                    failures += 1
+                    if failures in (3, 30):
+                        self._notify("Misty's microphone is not responding.", "WARNING")
+                    self._sleep(min(10, 1 + failures))
+                    continue
+                failures = 0
+                if self.is_wake(transcript):
+                    self.handle_wake()
+            except Exception as exc:
+                handle_error("Assistant.Listener", exc)
+                self._sleep(2)
+
+    def _speaking(self):
+        try:
+            return self.speech.get_playback_state().get("state") == "SPEAKING"
+        except Exception:
+            return False
+
+    def _hear(self, seconds):
+        recording = self.robot.record_audio(seconds)
+        if not recording:
+            return None
+        try:
+            result = self.recognizer.transcribe_wav(to_mono_pcm16(recording))
+        except ValueError:
+            return None
+        if not result.get("success"):
+            return None
+        if result.get("recognition_status") == "LOW_CONFIDENCE":
+            return ""
+        return result.get("transcript", "")
+
+    def handle_wake(self):
+        """Item 2: greet, ask what to do (blue light), hear the request, plan it."""
+        self.stats["wake_words"] += 1
+        current = self.timeline.current()
+        self.reactions.react("WAKE")
+        prompt = (f"Yes? I'm working on {current['title'].lower()}, but I'm listening."
+                  if current else "Hi! What can I do for you?")
+        self._say_and_wait(prompt)
+        self._set_state("LISTENING")
+        request = self._hear(REQUEST_SECONDS)
+        if not request:
+            self.stats["not_understood"] += 1
+            self.reactions.react("NOT_UNDERSTOOD")
+            self._say_and_wait("Sorry, I didn't catch that. Say Hello Misty to try again.")
+            self._back_to_rest()
+            return {"handled": False}
+        self.stats["requests"] += 1
+        self.reactions.react("THINKING")
+        result = self.handle_request(request)
+        self._back_to_rest()
+        return result
+
+    def handle_request(self, request):
+        """Turn a request into a control action or a timeline task."""
+        now_local = self._clock().astimezone()
+        intent = intents.parse(request, now_local)
+        action = intent["action"]
+        if action == "CONTROL":
+            return self._control(intent)
+        if action != "TASK":
+            return {"handled": False}
+        start = intent.get("start")
+        added = self.timeline.add(
+            intent["title"], kind=intent["kind"],
+            start_at=start.astimezone(timezone.utc) if start else None,
+            duration_minutes=intent["duration"], payload=intent["payload"],
+        )
+        if not added.get("success"):
+            self._say_and_wait("Sorry, I couldn't plan that.")
+            return {"handled": False, "error": added.get("error")}
+        task, decision = added["task"], added["decision"]
+        if decision == "SCHEDULED":
+            self._say_and_wait(f"Okay, I'll remind you at {start.strftime('%I:%M %p').lstrip('0')}.")
+            self._notify(f"Scheduled: {task['title']} at {start.strftime('%H:%M')}", "INFO", "TIMELINE")
+        elif decision == "WAITS_FOR_CURRENT":
+            self._say_and_wait("Sure, I'll do that right after this.")
+        return {"handled": True, "task": task, "decision": decision}
+
+    def _control(self, intent):
+        control = intent["control"]
+        if control == "CANCEL_CURRENT":
+            current = self.timeline.current()
+            if current:
+                self.speech.stop()
+                self.timeline.cancel(current["id"])
+                self.busy_until = 0
+                self._say_and_wait("Okay, stopped.")
+            else:
+                self._say_and_wait("There's nothing to stop.")
+        elif control == "DESCRIBE_PLAN":
+            self._say_and_wait(self.describe_plan())
+        elif control == "BATTERY":
+            battery = self._battery()
+            self._say_and_wait(f"My battery is at {battery['charge_percent']} percent."
+                               if battery and battery.get("charge_percent") is not None
+                               else "I can't read my battery right now.")
+        elif control == "ASK_TIME":
+            self._say_and_wait("When should I remind you? Say Hello Misty and include a time, "
+                               "like in ten minutes, or at three p m.")
+        return {"handled": True, "control": control}
+
+    def describe_plan(self):
+        view = self.timeline.view(hours=12)
+        current = self.timeline.current()
+        upcoming = [t for t in view["tasks"] if t["status"] == "PLANNED"][:3]
+        parts = [f"Right now I'm on {current['title'].lower()}." if current else "I'm free right now."]
+        for task in upcoming:
+            when = datetime.fromisoformat(task["start_at"]).astimezone()
+            parts.append(f"At {when.strftime('%I:%M %p').lstrip('0')}, {task['title'].lower()}.")
+        if not upcoming:
+            parts.append("Nothing else is planned.")
+        return " ".join(parts)
+
+    # ------------------------------------------------------------------
+    # Executing the timeline (items 4-6)
+    # ------------------------------------------------------------------
+
+    def _execute_loop(self):
+        while not self._stop.is_set():
+            try:
+                self.step()
+            except Exception as exc:
+                handle_error("Assistant.Executor", exc)
+            self._sleep(0.5)
+
+    def step(self):
+        """One executor pass: battery, timeline events, task completion."""
+        self._check_battery()
+        if self.state == "LISTENING":
+            return  # hold the plan while the user is talking to Misty
+        for event, task in self.timeline.tick():
+            if event == "PAUSED":
+                self.stats["interruptions"] += 1
+                self.speech.stop()
+                self.busy_until = 0
+                self.reactions.react("PAUSED")
+                self._notify(f"Paused \"{task.title}\" for something more important.", "INFO", "TIMELINE")
+            elif event in ("STARTED", "RESUMED"):
+                self._run(task, resumed=event == "RESUMED")
+            elif event == "EXPIRED":
+                self._notify(f"Missed: {task.title}", "WARNING", "TIMELINE")
+        current = self.timeline.current()
+        if current and self._mono() >= self.busy_until:
+            self.timeline.complete(current["id"])
+            self.stats["tasks_done"] += 1
+            self.reactions.react("DONE")
+            self._back_to_rest()
+
+    def _run(self, task, resumed=False):
+        self._set_state("WORKING")
+        payload = task.payload
+        kind = payload.get("type")
+        if resumed and payload.get("spoken"):
+            self.reactions.react("RESUMED")
+            self._say(f"Now, back to {task.title.lower()}. {payload['spoken']}")
+            return
+        text, moment = None, "SPEAKING"
+        try:
+            if kind == "CHAT" and self.companion is not None:
+                self.reactions.react("THINKING")
+                result = self.companion.chat(payload["text"], conversation_id=self.conversation_id)
+                if result.get("success"):
+                    self.conversation_id = result.get("conversation_id")
+                    text = result.get("speech_text") or result.get("response")
+                else:
+                    text = result.get("fallback_response") or "Sorry, I'm having trouble thinking right now."
+            elif kind == "ACTIVITY" and self.companion is not None:
+                self.reactions.react("THINKING")
+                result = self.companion.create_activity(payload["activity"], topic=payload.get("topic"),
+                                                        conversation_id=self.conversation_id)
+                text = (result.get("speech_text") or result.get("response")) if result.get("success") \
+                    else "Sorry, I couldn't think of one right now."
+                moment = "JOKE" if payload["activity"] == "JOKE" else "STORY"
+            elif kind == "REMINDER":
+                text, moment = f"Here's your reminder: {payload.get('text', task.title)}.", "REMINDER"
+                self._notify(task.title, "INFO", "REMINDER")
+            elif kind == "HELP":
+                text, moment = ("I'm here. If this is an emergency, please call 999 now, or ask someone "
+                                "nearby for help."), "ALERT"
+                self._notify("Help request heard by Misty.", "CRITICAL", "SAFETY")
+            elif kind == "CHARGING":
+                text, moment = payload.get("text", "My battery is low. Please put me on my charger."), "LOW_BATTERY"
+            elif kind == "ROUTINE":
+                started = self.movements.start(payload.get("routine")) if self.movements else {"success": False}
+                text = "Let's dance!" if started.get("success") else \
+                    "I can't dance on this robot yet, but I'm happy you asked!"
+                moment = "JOKE"
+            else:
+                text = f"Starting {task.title.lower()}."
+        except Exception as exc:
+            handle_error("Assistant.Task", exc)
+            text = "Sorry, something went wrong with that."
+        payload["spoken"] = text
+        self.reactions.react(moment)
+        self._say(text)
+
+    # ------------------------------------------------------------------
+    # Robot care (item 7)
+    # ------------------------------------------------------------------
+
+    def _battery(self):
+        getter = getattr(self.robot, "get_battery", None)
+        try:
+            return getter() if callable(getter) else None
+        except Exception:
+            return None
+
+    def _check_battery(self):
+        if self._mono() - self._last_battery_check < BATTERY_CHECK_SECONDS:
+            return
+        self._last_battery_check = self._mono()
+        battery = self._battery()
+        if not battery or battery.get("charge_percent") is None or battery.get("is_charging"):
+            return
+        level = battery["charge_percent"]
+        if level >= LOW_BATTERY:
+            return
+        now = self._clock()
+        if self._last_battery_task and now - self._last_battery_task < timedelta(minutes=BATTERY_REMIND_MINUTES):
+            return
+        self._last_battery_task = now
+        critical = level < CRITICAL_BATTERY
+        text = (f"My battery is very low, {level} percent. Please put me on my charger now."
+                if critical else f"My battery is at {level} percent. Please put me on my charger soon.")
+        self.timeline.add("Charging reminder", kind="CHARGING", duration_minutes=1,
+                          payload={"type": "CHARGING", "text": text})
+        self._notify(f"Battery {level}% - charge Misty.", "CRITICAL" if critical else "WARNING", "ROBOT")
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+
+    def _say(self, text):
+        if not text:
+            self.busy_until = self._mono()
+            return
+        result = self.speech.speak(text)
+        duration = result.get("estimated_duration_seconds", 2.0) if result.get("success") else 0.5
+        self.busy_until = self._mono() + duration
+
+    def _say_and_wait(self, text):
+        result = self.speech.speak(text)
+        self._sleep(result.get("estimated_duration_seconds", 1.5) if result.get("success") else 0.2)
+
+    def _back_to_rest(self):
+        if self.timeline.current():
+            self._set_state("WORKING")
+            self.reactions.react("WORKING")
+        else:
+            self._set_state("IDLE")
+            self.reactions.react("IDLE")
+
+    def _set_state(self, state):
+        with self._lock:
+            self.state = state
+
+    def _notify(self, title, level="INFO", category="ASSISTANT"):
+        if self.notifications is not None:
+            self.notifications.notify(title, level=level, category=category)

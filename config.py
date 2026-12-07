@@ -124,6 +124,9 @@ class Config:
     RETENTION_IMPORTANT_DAYS = int(os.getenv("RETENTION_IMPORTANT_DAYS", "180"))
     RETENTION_EVERYDAY_DAYS = int(os.getenv("RETENTION_EVERYDAY_DAYS", "30"))
 
+    # Always-on "Hello Misty" assistant (real robot only).
+    ASSISTANT_ENABLED = os.getenv("ASSISTANT_ENABLED", "true").strip().lower() != "false"
+
     # Optional offline Vosk model directory; no cloud speech fallback is used.
     SPEECH_MODEL_PATH = os.getenv("SPEECH_MODEL_PATH", "")
 

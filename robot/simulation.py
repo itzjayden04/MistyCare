@@ -39,6 +39,8 @@ class MistySimulation(RobotInterface):
         self.current_speech = None
         self.expression = "NEUTRAL"
         self.voice = {"speech_rate": 1.0, "pitch": 1.0, "volume": 80}
+        self.head = {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}
+        self.arms = {"left": 90.0, "right": 90.0}
 
         self.velocity = {
             "linear": 0.0,
@@ -314,6 +316,18 @@ class MistySimulation(RobotInterface):
         logger.info("Simulated speech playback stopped.")
         return True
 
+    def move_head(self, pitch: float, roll: float, yaw: float) -> bool:
+        if not self.connected:
+            return False
+        self.head = self.clamp_head(pitch, roll, yaw)
+        return True
+
+    def move_arms(self, left: float, right: float) -> bool:
+        if not self.connected:
+            return False
+        self.arms = {"left": self.clamp_arm(left), "right": self.clamp_arm(right)}
+        return True
+
     def set_expression(self, expression: str) -> bool:
         """Track an allowlisted expression without rendering user-provided text."""
         if not self.connected or not isinstance(expression, str):
@@ -340,7 +354,9 @@ class MistySimulation(RobotInterface):
             "led_color": self.led_color.copy(),
             "expression": self.expression,
             "current_speech": self.current_speech,
-            "voice": dict(self.voice)
+            "voice": dict(self.voice),
+            "head": dict(self.head),
+            "arms": dict(self.arms)
         }
 
         logger.info(

@@ -215,6 +215,20 @@ class MistyRealRobot(RobotInterface):
             self.led_color = {"red": red, "green": green, "blue": blue}
         return ok
 
+    def move_head(self, pitch: float, roll: float, yaw: float) -> bool:
+        if not self.connected:
+            return False
+        head = self.clamp_head(pitch, roll, yaw)
+        return self._ok("POST", "/api/head", {"Pitch": head["pitch"], "Roll": head["roll"], "Yaw": head["yaw"],
+                                             "Velocity": 60, "Units": "degrees"})
+
+    def move_arms(self, left: float, right: float) -> bool:
+        if not self.connected:
+            return False
+        return self._ok("POST", "/api/arms/set", {
+            "LeftArmPosition": self.clamp_arm(left), "RightArmPosition": self.clamp_arm(right),
+            "LeftArmVelocity": 60, "RightArmVelocity": 60, "Units": "degrees"})
+
     def set_expression(self, expression: str) -> bool:
         if not self.connected or not isinstance(expression, str):
             return False

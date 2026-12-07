@@ -1,0 +1,234 @@
+# ==========================================
+# MISTYCARE - ALWAYS-ON ASSISTANT TEST (OFFLINE)
+# Owner requirements 2026-12-07, items 1-7
+# ==========================================
+#
+# Simulated robot with a fake microphone, fake recognizer, fake companion and
+# fake clocks: no robot, model or AI call is used.
+
+import io
+import struct
+import wave
+from datetime import datetime, timedelta, timezone
+
+from assistant import intents
+from assistant.misty_assistant import MistyAssistant
+from assistant.notifications import NotificationCenter
+from assistant.reactions import IDLE_LED, LISTENING_LED, WORKING_LED
+from assistant.timeline import TaskTimeline
+from robot.simulation import MistySimulation
+from speech import SpeechOutputService
+
+LOCAL = timezone(timedelta(hours=8))
+T0 = datetime(2026, 12, 7, 10, 0, tzinfo=LOCAL)
+
+
+def wav():
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(struct.pack("<h", 0) * 1600)
+    return buffer.getvalue()
+
+
+class Robot(MistySimulation):
+    def __init__(self):
+        super().__init__()
+        self.battery = {"charge_percent": 80, "is_charging": False}
+        self.led_log = []
+
+    def record_audio(self, seconds):
+        return wav()
+
+    def get_battery(self):
+        return dict(self.battery)
+
+    def set_led(self, r, g, b):
+        self.led_log.append((r, g, b))
+        return super().set_led(r, g, b)
+
+
+class Recognizer:
+    initialized = True
+
+    def __init__(self):
+        self.queue = []
+
+    def transcribe_wav(self, audio):
+        text = self.queue.pop(0) if self.queue else ""
+        return {"success": True, "transcript": text, "recognition_status": "TRANSCRIBED" if text else "NO_SPEECH_RECOGNIZED"}
+
+
+class Companion:
+    def __init__(self):
+        self.chats, self.activities = [], []
+
+    def chat(self, text, conversation_id=None, speak_response=False):
+        self.chats.append((text, conversation_id))
+        return {"success": True, "conversation_id": 42, "response": "Nice to hear from you!", "speech_text": "Nice to hear from you!"}
+
+    def create_activity(self, activity, topic=None, conversation_id=None, speak_response=False):
+        self.activities.append((activity, topic))
+        return {"success": True, "response": "Why did the robot cross the road?", "conversation_id": 42}
+
+
+def build():
+    clock = [T0.astimezone(timezone.utc)]
+    mono = [0.0]
+    robot = Robot()
+    robot.connect()
+    speech = SpeechOutputService(robot, clock=lambda: mono[0])
+    speech.initialize()
+    said = []
+    original = speech.speak
+
+    def speak(text):
+        said.append(text)
+        return original(text)
+
+    speech.speak = speak
+    timeline = TaskTimeline(clock=lambda: clock[0])
+    notes = NotificationCenter()
+    recognizer = Recognizer()
+    companion = Companion()
+
+    def sleep(seconds):
+        mono[0] += seconds
+
+    assistant = MistyAssistant(robot, recognizer, speech, timeline, companion=companion,
+                               notifications=notes, clock=lambda: clock[0], monotonic=lambda: mono[0],
+                               sleep=sleep)
+    return assistant, robot, recognizer, companion, timeline, notes, said, clock, mono
+
+
+def run_tests():
+    print("TEST: ALWAYS-ON MISTY ASSISTANT")
+
+    # ---------------- intents ----------------
+    now = T0
+    assert intents.parse("tell me a joke about cats")["payload"] == {"type": "ACTIVITY", "activity": "JOKE", "topic": "cats"}
+    r = intents.parse("remind me to take my medicine in 10 minutes", now)
+    assert r["kind"] == "MEDICATION" and r["start"] == now + timedelta(minutes=10) and r["payload"]["text"] == "take my medicine"
+    assert intents.parse("remind me to call mum at 3 pm", now)["start"].hour == 15
+    assert intents.parse("remind me to call mum at 3", now)["start"].hour == 15      # 3 in the afternoon
+    assert intents.parse("remind me to wake up at 7 am", now)["start"].day == 8      # tomorrow morning
+    assert intents.parse("remind me to drink water in two hours", now)["start"] == now + timedelta(hours=2)
+    assert intents.parse("remind me to drink water", now)["control"] == "ASK_TIME"
+    assert intents.parse("stop")["control"] == "CANCEL_CURRENT"
+    assert intents.parse("what are you doing")["control"] == "DESCRIBE_PLAN"
+    assert intents.parse("help me I fell")["kind"] == "SAFETY"
+    assert intents.parse("how is the weather")["kind"] == "CONVERSATION"
+    assert intents.parse("")["action"] == "NONE"
+    print("Intents passed.")
+
+    # ---------------- wake word -> blue -> task -> green -> done ----------------
+    assistant, robot, rec, companion, timeline, notes, said, clock, mono = build()
+
+    rec.queue = ["how are you today"]
+    result = assistant.handle_wake()
+    assert said[0] == "Hi! What can I do for you?"
+    assert LISTENING_LED in robot.led_log  # blue while listening (item 2)
+    assert result["task"]["kind"] == "CONVERSATION" and result["decision"] == "STARTS_NEXT"
+    assistant.step()
+    assert companion.chats == [("how are you today", None)]
+    assert said[-1] == "Nice to hear from you!" and assistant.state == "WORKING"
+    assert robot.led_color == dict(zip(("red", "green", "blue"), WORKING_LED))  # green while working (item 3)
+    assert robot.expression == "HAPPY" and robot.head != {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}  # reaction (item 6)
+    mono[0] += 10
+    assistant.step()
+    assert timeline.current() is None and assistant.state == "IDLE"
+    assert robot.led_color == dict(zip(("red", "green", "blue"), IDLE_LED))
+    print("Wake word flow passed.")
+
+    # ---------------- still listening while working; plan described ----------------
+    rec.queue = ["tell me a story"]
+    assistant.handle_wake()
+    assistant.step()
+    assert companion.activities == [("STORY", None)] and assistant.state == "WORKING"
+    rec.queue = ["what are you doing"]
+    assistant.handle_wake()
+    assert said[-2].startswith("Yes? I'm working on story")
+    assert said[-1].startswith("Right now I'm on story.")
+    print("Listening while working passed.")
+
+    # ---------------- saliency: health task interrupts, story resumes ----------------
+    rec.queue = ["remind me to take my pills in 1 minutes"]
+    out = assistant.handle_wake()
+    assert out["decision"] == "SCHEDULED" and said[-1].startswith("Okay, I'll remind you at")
+    clock[0] += timedelta(minutes=1)
+    assistant.step()
+    assert said[-1] == "Here's your reminder: take my pills." and assistant.stats["interruptions"] == 1
+    assert any("Paused" in n["title"] for n in notes.list())
+    mono[0] += 10
+    assistant.step()  # reminder done ...
+    assistant.step()  # ... story resumes
+    assert said[-1].startswith("Now, back to story. Why did the robot")
+    mono[0] += 20
+    assistant.step()
+    print("Interruption and resume passed.")
+
+    # ---------------- equal importance waits; stop cancels ----------------
+    rec.queue = ["tell me a joke"]
+    assistant.handle_wake()
+    assistant.step()
+    rec.queue = ["tell me trivia"]
+    assistant.handle_wake()
+    assert said[-1] == "Sure, I'll do that right after this."
+    rec.queue = ["stop"]
+    assistant.handle_wake()
+    assert said[-1] == "Okay, stopped."
+    assistant.step()
+    assert companion.activities[-1][0] == "TRIVIA"  # the waiting task runs next
+    mono[0] += 20
+    assistant.step()
+    print("Waiting and cancelling passed.")
+
+    # ---------------- not understood ----------------
+    rec.queue = [""]
+    assistant.handle_wake()
+    assert said[-1].startswith("Sorry, I didn't catch that")
+    print("Not understood passed.")
+
+    # ---------------- charging reminder (item 7) ----------------
+    robot.battery = {"charge_percent": 15, "is_charging": False}
+    mono[0] += 400
+    assistant.step()
+    assert "Please put me on my charger soon" in said[-1]
+    assert notes.list()[0]["level"] == "WARNING"
+    mono[0] += 400
+    assistant.step()
+    count = sum("charger" in s for s in said)
+    mono[0] += 400
+    assistant.step()  # within 30 minutes: no repeat
+    assert sum("charger" in s for s in said) == count
+    robot.battery = {"charge_percent": 5, "is_charging": True}
+    clock[0] += timedelta(hours=1)
+    mono[0] += 400
+    assistant.step()
+    assert sum("charger" in s for s in said) == count  # charging: no reminder
+    print("Charging reminder passed.")
+
+    # ---------------- help request is top priority ----------------
+    rec.queue = ["help me I fell"]
+    assistant.handle_wake()
+    assistant.step()
+    assert "call 999" in said[-1] and notes.list()[0]["level"] == "CRITICAL"
+    print("Help request passed.")
+
+    # ---------------- start refuses without a microphone or a model ----------------
+    sim = MistySimulation()
+    sim.connect()
+    no_mic = MistyAssistant(sim, Recognizer(), SpeechOutputService(sim), TaskTimeline())
+    assert no_mic.start()["success"] is False
+
+    class NoModel(Recognizer):
+        initialized = False
+
+    assert MistyAssistant(robot, NoModel(), SpeechOutputService(robot), TaskTimeline()).start()["success"] is False
+    print("ALL ASSISTANT TESTS PASSED.")
+
+
+if __name__ == "__main__":
+    run_tests()

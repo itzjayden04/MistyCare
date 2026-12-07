@@ -70,6 +70,28 @@ class RobotInterface(ABC):
         """Stop current speech playback when the backend supports it."""
         return False
 
+    # Head and arm gestures (owner requirement 6: human-like reactions).
+    HEAD_LIMITS = {"pitch": (-25, 20), "roll": (-30, 30), "yaw": (-60, 60)}  # degrees
+    ARM_LIMITS = (-29, 90)  # degrees: -29 is fully raised, 90 is down by the side
+
+    def move_head(self, pitch: float, roll: float, yaw: float) -> bool:
+        """Move the head when the backend supports it (values are clamped)."""
+        return False
+
+    def move_arms(self, left: float, right: float) -> bool:
+        """Move the arms when the backend supports it (values are clamped)."""
+        return False
+
+    @classmethod
+    def clamp_head(cls, pitch, roll, yaw):
+        values = {"pitch": pitch, "roll": roll, "yaw": yaw}
+        return {k: max(lo, min(hi, float(values[k]))) for k, (lo, hi) in cls.HEAD_LIMITS.items()}
+
+    @classmethod
+    def clamp_arm(cls, value):
+        lo, hi = cls.ARM_LIMITS
+        return max(lo, min(hi, float(value)))
+
     def set_expression(self, expression: str) -> bool:
         """Set a named face expression when the backend supports it."""
         return False

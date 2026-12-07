@@ -14,6 +14,10 @@ from monitoring.runtime_history import RuntimeHistoryService
 
 from robot import MistySimulation, CompanionMovementService, CopycatMovementGame
 from robot.misty_real import MistyRealRobot
+from assistant.misty_assistant import MistyAssistant
+from assistant.notifications import NotificationCenter
+from assistant.task_store import TaskStore
+from assistant.timeline import TaskTimeline
 from database import DatabaseManager
 from database.backup_service import DatabaseBackupService
 from database.diagnostic_event_repository import DiagnosticEventRepository
@@ -274,6 +278,7 @@ class MistyCareApplication:
             else "Speech output is unavailable."
         )
 
+        notifications = NotificationCenter()
         speech_to_text = SpeechToTextService(Config.SPEECH_MODEL_PATH or None)
         transcription_result = speech_to_text.initialize()
         self.system_monitor.register_module(
@@ -364,7 +369,12 @@ class MistyCareApplication:
             "quiet_hours": quiet_hours_service,
             "proactive_engagement": proactive_engagement,
             "safety_events": safety_event_service,
-            "detection_pipeline": DetectionPipeline(safety_event_service),
+            "detection_pipeline": DetectionPipeline(
+                safety_event_service,
+                on_record=lambda kind, severity, event_id: notifications.notify(
+                    f"Safety: {kind.replace('_', ' ').lower()} needs review (event {event_id})",
+                    level="CRITICAL" if severity == "CRITICAL" else "WARNING", category="SAFETY"),
+            ),
             "smoke_alarm_detector": SmokeAlarmT3Detector(),
             "fall_detector": FallDetector(),
             "patrol": patrol_service,
@@ -411,6 +421,24 @@ class MistyCareApplication:
         self.services["retention_scheduler"] = retention
         if Config.RETENTION_ENABLED:
             retention.start()
+
+        # Owner requirements 2026-12-07: task timeline + always-on "Hello Misty".
+        timeline = TaskTimeline(store=TaskStore())
+        assistant = MistyAssistant(
+            self.robot, speech_to_text, speech_output, timeline,
+            companion=companion_service, notifications=notifications, movements=movement_service,
+        )
+        self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant})
+        if robot_mode == "REAL" and Config.ASSISTANT_ENABLED:
+            started = assistant.start()
+            if not started.get("success"):
+                notifications.notify(started.get("error", "Assistant could not start."), "WARNING", "ASSISTANT")
+        self.system_monitor.register_module(
+            module_name="Assistant",
+            status="HEALTHY" if assistant.get_status()["running"] or robot_mode != "REAL" else "WARNING",
+            message=("Listening for \"Hello Misty\"." if assistant.get_status()["running"]
+                     else "Assistant needs the real robot and a speech model."),
+        )
         self.system_monitor.register_module(
             module_name="ProactiveEngagement",
             status="HEALTHY",
@@ -456,7 +484,7 @@ class MistyCareApplication:
     # MODULE CONTROL (9.3)
     # --------------------------------------
 
-    CONTROLLABLE_MODULES = ("reminder_scheduler", "proactive_scheduler", "ambient_presence",
+    CONTROLLABLE_MODULES = ("assistant", "reminder_scheduler", "proactive_scheduler", "ambient_presence",
                             "retention_scheduler")
 
     def _worker(self, name):
@@ -468,6 +496,8 @@ class MistyCareApplication:
             return self.services.get("ambient_presence")
         if name == "retention_scheduler":
             return self.services.get("retention_scheduler")
+        if name == "assistant":
+            return self.services.get("assistant")
         return None
 
     def get_module_states(self):
@@ -590,6 +620,10 @@ class MistyCareApplication:
         retention = self.services.get("retention_scheduler")
         if retention is not None:
             retention.stop()
+
+        assistant = self.services.get("assistant")
+        if assistant is not None:
+            assistant.stop()
 
         ambient = self.services.get("ambient_presence")
         if ambient is not None:
