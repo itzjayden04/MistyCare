@@ -32,11 +32,37 @@ from speech.audio_convert import to_mono_pcm16
 logger = setup_logger("MistyCare.Assistant")
 
 WAKE_SECONDS = 4
-REQUEST_SECONDS = 6
+REQUEST_SECONDS = 7
+# Misty's text-to-speech starts about a second after the request is accepted;
+# without this allowance the microphone opened while Misty was still talking.
+SPEECH_START_LATENCY = 1.2
 LOW_BATTERY = 20
 CRITICAL_BATTERY = 10
 BATTERY_CHECK_SECONDS = 300
 BATTERY_REMIND_MINUTES = 30
+
+
+class _Transcription:
+    """Transcribe one wake-word clip on a worker thread; result() says if it held the wake phrase."""
+
+    def __init__(self, assistant, recording):
+        self._assistant = assistant
+        self._recording = recording
+        self._value = False
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self):
+        try:
+            result = self._assistant.recognizer.transcribe_wav(to_mono_pcm16(self._recording))
+            text = result.get("transcript", "") if result.get("success") else ""
+            self._value = bool(self._assistant.is_wake(text))
+        except Exception:
+            self._value = False
+
+    def result(self, timeout=10):
+        self._thread.join(timeout)
+        return self._value
 
 
 class MistyAssistant:
@@ -120,21 +146,28 @@ class MistyAssistant:
 
     def _listen_loop(self):
         failures = 0
+        pending = None  # transcription of the previous clip, running in the background
         while not self._stop.is_set():
             try:
-                if self._speaking():
+                if self._speaking() or self.state == "LISTENING":
+                    pending = None
                     self._sleep(0.3)  # do not hear ourselves
                     continue
-                transcript = self._hear(WAKE_SECONDS)
-                if transcript is None:
+                recording = self.robot.record_audio(WAKE_SECONDS)
+                heard_wake = pending is not None and pending.result()
+                pending = None
+                if heard_wake:
+                    # The clip just recorded came after the wake phrase; drop it and ask.
+                    self.handle_wake()
+                    continue
+                if recording:
+                    failures = 0
+                    pending = _Transcription(self, recording)
+                else:
                     failures += 1
                     if failures in (3, 30):
                         self._notify("Misty's microphone is not responding.", "WARNING")
                     self._sleep(min(10, 1 + failures))
-                    continue
-                failures = 0
-                if self.is_wake(transcript):
-                    self.handle_wake()
             except Exception as exc:
                 handle_error("Assistant.Listener", exc)
                 self._sleep(2)
@@ -163,12 +196,15 @@ class MistyAssistant:
         """Item 2: greet, ask what to do (blue light), hear the request, plan it."""
         self.stats["wake_words"] += 1
         current = self.timeline.current()
-        self.reactions.react("WAKE")
-        prompt = (f"Yes? I'm working on {current['title'].lower()}, but I'm listening."
+        self.reactions.react("WAKE_GREET")  # happy face + wave, cyan: "I heard you, I'm answering"
+        prompt = (f"Yes? I'm working on {current['title'].lower()}. What do you need?"
                   if current else "Hi! What can I do for you?")
         self._say_and_wait(prompt)
+        # Blue only now, exactly when the microphone opens.
         self._set_state("LISTENING")
+        self.reactions.react("LISTENING")
         request = self._hear(REQUEST_SECONDS)
+        self.reactions.react("THINKING")
         if not request:
             self.stats["not_understood"] += 1
             self.reactions.react("NOT_UNDERSTOOD")
@@ -400,7 +436,10 @@ class MistyAssistant:
 
     def _say_and_wait(self, text):
         result = self.speech.speak(text)
-        self._sleep(result.get("estimated_duration_seconds", 1.5) if result.get("success") else 0.2)
+        if result.get("success"):
+            self._sleep(result.get("estimated_duration_seconds", 1.5) + SPEECH_START_LATENCY)
+        else:
+            self._sleep(0.2)
 
     def _back_to_rest(self):
         if self.timeline.current():

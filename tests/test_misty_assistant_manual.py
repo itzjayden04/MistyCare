@@ -137,6 +137,8 @@ def run_tests():
     result = assistant.handle_wake()
     assert said[0] == "Hi! What can I do for you?"
     assert LISTENING_LED in robot.led_log  # blue while listening (item 2)
+    # Blue only once the prompt has been spoken and the microphone opens (owner bug report).
+    assert robot.led_log[0] != LISTENING_LED
     assert result["task"]["kind"] == "CONVERSATION" and result["decision"] == "STARTS_NEXT"
     assistant.step()
     assert companion.chats == [("how are you today", None)]
@@ -236,6 +238,25 @@ def run_tests():
     assert "smoke alarm" in said[-1] and "994" in said[-1]
     assert assistant.raise_detection("SMOKE_ALARM", "LOW", 8) is None
     print("Detection alert passed.")
+
+    # Continuous listening: clips are transcribed in the background; the wake
+    # phrase in one clip leads straight to the question, and the request is heard.
+    assistant2, robot2, rec2, companion2, timeline2, notes2, said2, clock2, mono2 = build()
+    rec2.queue = ["", "background chatter", "hello misty", "tell me a joke"]
+    clips = []
+    original_record = robot2.record_audio
+
+    def record(seconds):
+        clips.append(seconds)
+        if len(clips) > 6:
+            assistant2._stop.set()
+        return original_record(seconds)
+
+    robot2.record_audio = record
+    assistant2._listen_loop()
+    assert "Hi! What can I do for you?" in said2
+    assert timeline2.view()["tasks"][0]["title"] == "Joke"
+    assert 7 in clips  # the request clip is longer than the wake clips
 
     # ---------------- start refuses without a microphone or a model ----------------
     sim = MistySimulation()

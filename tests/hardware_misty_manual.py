@@ -4,6 +4,7 @@ Run from the project folder, with Misty on the same Wi-Fi and MISTY_IP in .env:
     python -m tests.hardware_misty_manual read      # read-only: connection, battery, version
     python -m tests.hardware_misty_manual visual    # LED colours + face expressions, then back to neutral
     python -m tests.hardware_misty_manual speech    # Misty says one short sentence; volume/stop tested
+    python -m tests.hardware_misty_manual listen    # light turns blue: speak for 6 s, see what Misty heard
     python -m tests.hardware_misty_manual move --i-am-watching
         # tiny left/right turns at the capped speed. Clear the floor around Misty first.
 """
@@ -46,6 +47,21 @@ def main():
             results.append(step("speak then stop", robot.speak("This sentence should be cut short. One two three four five six.")))
             time.sleep(1.2)
             results.append(step("stop speaking", robot.stop_speaking()))
+        elif stage == "listen":
+            from speech import SpeechToTextService
+            from speech.audio_convert import to_mono_pcm16
+            stt = SpeechToTextService(Config.SPEECH_MODEL_PATH or None)
+            results.append(step("speech model loaded", stt.initialize().get("success") is True))
+            robot.set_led(0, 80, 255)
+            print("  Light is blue: speak now for 6 seconds...")
+            audio = robot.record_audio(6)
+            robot.set_led(0, 0, 0)
+            results.append(step("recorded from Misty's microphone", bool(audio)))
+            if audio:
+                heard = stt.transcribe_wav(to_mono_pcm16(audio))
+                print(f"  Misty heard: {heard.get('transcript')!r} ({heard.get('recognition_status')}, "
+                      f"confidence {heard.get('confidence')})")
+                results.append(step("speech recognised", bool(heard.get("transcript"))))
         elif stage == "move":
             if "--i-am-watching" not in sys.argv:
                 raise SystemExit("Movement needs --i-am-watching. Clear the area around Misty first.")
@@ -57,7 +73,7 @@ def main():
                 time.sleep(1.4)  # long enough to see; Misty auto-stops at 1.5 s
                 results.append(step("stop", robot.stop()))
         elif stage != "read":
-            raise SystemExit("Stage must be read, visual, speech or move.")
+            raise SystemExit("Stage must be read, visual, speech, listen or move.")
     finally:
         robot.stop()  # always leave Misty stopped
     passed = sum(results)

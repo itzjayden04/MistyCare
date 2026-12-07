@@ -16,7 +16,8 @@ ALERT_LED = led_scheme.SCHEME["ALERT"][0]
 REACTIONS = {
     "IDLE": ("NEUTRAL", "IDLE", (0, 0, 0), (90, 90)),
     "WAKE": ("HAPPY", "LISTENING", (-10, 0, 0), (90, -20)),        # look up, wave right arm
-    "LISTENING": ("CURIOUS", "LISTENING", (-5, 12, 0), (90, 90)),  # head tilt
+    "WAKE_GREET": ("HAPPY", "THINKING", (-10, 0, 0), (90, -20)),   # answering "Hello Misty" (not yet listening)
+    "LISTENING": ("CURIOUS", "LISTENING", None, None),  # keep still: motor noise spoils the recording
     "THINKING": ("CURIOUS", "THINKING", (-15, 0, 15), None),       # glance up and aside
     "WORKING": ("NEUTRAL", "WORKING", (0, 0, 0), (90, 90)),
     "SPEAKING": ("HAPPY", "WORKING", (-5, 0, 0), (70, 70)),
