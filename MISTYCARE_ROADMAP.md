@@ -314,6 +314,17 @@ The sequence is the intended order, not a strict dependency graph. 🔷 items mo
 | R7 | Robot care: obstacle avoidance, charging reminder | 🔶 | Charging reminder (below 20 %, critical below 10 %, repeats at most every 30 min) tested offline. Obstacle avoidance relies on Misty's built-in hazard system (bump and distance sensors stop driving) plus the 20 % speed cap and 1.5 s auto-stop. |
 | R8 | Notifications panel; web-app dashboard, black & white, Misty logo | ✅ browser-checked | Toolbar, sidebar with 10 pages, notifications bell and page, assistant + timeline page. Logo: minimalist white-on-black MISTYCARE wordmark (`backend/static/misty-logo.svg`). |
 
+## Owner requests 2026-12-07 (second set)
+
+| # | Request | Status | Notes |
+| --- | --- | --- | --- |
+| S1 | LED colours that don't clash with Misty's own; no dim white; Help page | ✅ offline / browser | `assistant/led_scheme.py`: purple breathe = waiting, blue pulse = listening, cyan = thinking, green = working, magenta = reminder/paused, yellow pulse = low battery, fast red flash = alert, solid red = fault. Misty's 9 built-in meanings are listed too. MistyCare leaves the LED alone while charging (orange shows) and during face training. Dashboard **Help** page: lights, voice commands, tiers, safety, troubleshooting. |
+| S2 | How faces are captured | ✅ offline | `assistant/faces.py`: no upload. The person stands in front of Misty; Misty's built-in face training learns the face (consent required), and MistyCare confirms success or failure aloud. Recognition via Misty's WebSocket: known people are greeted, unknown people become a tier-1 detection. Dashboard **Faces** page. Read-only check: Misty already knows 2 faces. |
+| S3 | Read status aloud with fitting reactions | ✅ offline | `assistant/announcer.py`. Notifications can carry speech. Safety alerts are spoken immediately with a panic or worried face ("Fall detected! Someone please help!"). Face training, recognition, the assistant being ready and battery are spoken; repeats are suppressed for 2 minutes. New faces: PANIC, WORRIED, SAD, SURPRISED. |
+| S4 | Colour indicators on a black & white theme | ✅ browser | Green/amber/red badges, tier colours (red/orange/blue/grey), LED swatches. |
+| S5 | Manual controls in the dashboard | ✅ browser | **Manual control** page: type a request, ask Misty to listen now, make Misty say something, stop speaking, head and arm sliders, LED-state and reaction buttons, safe stop. |
+| | Test | | `tests/test_faces_status_manual.py`; 49 offline tests pass. Not yet tried on the real robot. |
+
 # Codex work audit (2026-12-01)
 
 - The project was **not a git repository**, so there is no diff. Changes were reconstructed from file timestamps. The owner's last own work was at 2026-11-30 23:00 (local); Codex changed or created about 70 files between 23:18 and 02:12.

@@ -316,6 +316,13 @@ class MistySimulation(RobotInterface):
         logger.info("Simulated speech playback stopped.")
         return True
 
+    def set_led_pattern(self, rgb, rgb2, pattern: str, period_ms: int) -> bool:
+        if not self.connected or pattern not in ("BREATHE", "BLINK"):
+            return False
+        self.led_color = {"red": int(rgb[0]), "green": int(rgb[1]), "blue": int(rgb[2])}
+        self.led_pattern = pattern
+        return True
+
     def move_head(self, pitch: float, roll: float, yaw: float) -> bool:
         if not self.connected:
             return False
@@ -333,7 +340,7 @@ class MistySimulation(RobotInterface):
         if not self.connected or not isinstance(expression, str):
             return False
         expression = expression.strip().upper()
-        if expression not in {"NEUTRAL", "HAPPY", "LOVE", "SLEEPY", "CURIOUS"}:
+        if expression not in self.EXPRESSIONS:
             return False
         self.expression = expression
         logger.info("Simulated expression changed: %s", expression)

@@ -1,57 +1,71 @@
 """Human-like reactions while Misty works (owner requirement 6).
 
-Each moment in an interaction maps to a face, an LED colour and a small
-head/arm gesture. Gestures never drive the wheels, so they are safe while
-the robot is on a table or charger. Colours follow the owner's scheme:
-dim white = waiting for "Hello Misty", blue = listening to the user,
-green = working on a task (still listening for "Hello Misty").
+Each moment maps to a face, an LED state from ``led_scheme`` and a small
+head/arm gesture. Gestures never drive the wheels.
 """
 
-IDLE_LED = (40, 40, 40)
-LISTENING_LED = (0, 90, 255)
-WORKING_LED = (0, 180, 60)
-ALERT_LED = (255, 60, 0)
+from assistant import led_scheme
 
-# moment: (expression, led, head (pitch, roll, yaw) or None, arms (left, right) or None)
+# Kept for callers/tests that refer to colours directly.
+IDLE_LED = led_scheme.SCHEME["IDLE"][0]
+LISTENING_LED = led_scheme.SCHEME["LISTENING"][0]
+WORKING_LED = led_scheme.SCHEME["WORKING"][0]
+ALERT_LED = led_scheme.SCHEME["ALERT"][0]
+
+# moment: (expression, LED state, head (pitch, roll, yaw) or None, arms (left, right) or None)
 REACTIONS = {
-    "IDLE": ("NEUTRAL", IDLE_LED, (0, 0, 0), (90, 90)),
-    "WAKE": ("HAPPY", LISTENING_LED, (-10, 0, 0), (90, -20)),     # look up, wave right arm
-    "LISTENING": ("CURIOUS", LISTENING_LED, (-5, 12, 0), (90, 90)),  # head tilt
-    "THINKING": ("CURIOUS", WORKING_LED, (-15, 0, 15), None),        # glance up and aside
-    "WORKING": ("NEUTRAL", WORKING_LED, (0, 0, 0), (90, 90)),
-    "SPEAKING": ("HAPPY", WORKING_LED, (-5, 0, 0), (70, 70)),
-    "JOKE": ("LOVE", WORKING_LED, (0, -10, 0), (40, 40)),           # playful arms
-    "STORY": ("HAPPY", WORKING_LED, (-5, 5, 0), (70, 70)),
-    "REMINDER": ("CURIOUS", WORKING_LED, (-10, 0, 0), (90, 60)),
-    "DONE": ("HAPPY", IDLE_LED, (0, 0, 0), (90, 90)),
-    "PAUSED": ("CURIOUS", ALERT_LED, (0, 15, 0), None),
-    "RESUMED": ("HAPPY", WORKING_LED, (0, 0, 0), None),
-    "NOT_UNDERSTOOD": ("CURIOUS", LISTENING_LED, (0, -15, 0), None),
-    "ALERT": ("CURIOUS", ALERT_LED, (-10, 0, 0), (90, 90)),
-    "LOW_BATTERY": ("SLEEPY", ALERT_LED, (10, 0, 0), (90, 90)),     # droopy head
+    "IDLE": ("NEUTRAL", "IDLE", (0, 0, 0), (90, 90)),
+    "WAKE": ("HAPPY", "LISTENING", (-10, 0, 0), (90, -20)),        # look up, wave right arm
+    "LISTENING": ("CURIOUS", "LISTENING", (-5, 12, 0), (90, 90)),  # head tilt
+    "THINKING": ("CURIOUS", "THINKING", (-15, 0, 15), None),       # glance up and aside
+    "WORKING": ("NEUTRAL", "WORKING", (0, 0, 0), (90, 90)),
+    "SPEAKING": ("HAPPY", "WORKING", (-5, 0, 0), (70, 70)),
+    "JOKE": ("LOVE", "WORKING", (0, -10, 0), (40, 40)),            # playful arms
+    "STORY": ("HAPPY", "WORKING", (-5, 5, 0), (70, 70)),
+    "REMINDER": ("CURIOUS", "REMINDER", (-10, 0, 0), (90, 60)),
+    "DONE": ("HAPPY", "IDLE", (0, 0, 0), (90, 90)),
+    "PAUSED": ("SURPRISED", "PAUSED", (0, 15, 0), None),
+    "RESUMED": ("HAPPY", "WORKING", (0, 0, 0), None),
+    "NOT_UNDERSTOOD": ("CURIOUS", "LISTENING", (0, -15, 0), None),
+    "ALERT": ("WORRIED", "ALERT", (-10, 0, 0), (90, 90)),
+    "PANIC": ("PANIC", "ALERT", (-20, 0, 0), (-29, -29)),          # both arms up, head up
+    "WORRIED": ("WORRIED", "REMINDER", (5, 10, 0), (80, 80)),
+    "SAD": ("SAD", "WORKING", (15, 0, 0), (90, 90)),
+    "CELEBRATE": ("HAPPY", "WORKING", (-15, 0, 0), (-20, -20)),    # arms up in joy
+    "GREET_FRIEND": ("LOVE", "WORKING", (-10, 0, 0), (90, -20)),
+    "LOW_BATTERY": ("SLEEPY", "LOW_BATTERY", (10, 0, 0), (90, 90)),  # droopy head
+    "ERROR": ("WORRIED", "ERROR", (5, 0, 0), None),
 }
 
 
 class ReactionEngine:
 
-    def __init__(self, robot):
+    def __init__(self, robot, charging_provider=None):
         self.robot = robot
+        self.charging_provider = charging_provider
         self.last = None
+
+    def _charging(self):
+        try:
+            return bool(self.charging_provider and self.charging_provider())
+        except Exception:
+            return False
 
     def react(self, moment):
         reaction = REACTIONS.get(moment)
         if reaction is None or self.robot is None:
             return False
-        expression, led, head, arms = reaction
+        expression, led_state, head, arms = reaction
         ok = True
-        for call in (
-            lambda: self.robot.set_expression(expression),
-            lambda: self.robot.set_led(*led),
-            (lambda: self.robot.move_head(*head)) if head else None,
-            (lambda: self.robot.move_arms(*arms)) if arms else None,
-        ):
-            if call is None:
-                continue
+        calls = [lambda: self.robot.set_expression(expression)]
+        # Leave Misty's orange charging light visible while it rests on the charger.
+        if not (led_state == "IDLE" and self._charging()):
+            calls.append(lambda: led_scheme.apply(self.robot, led_state))
+        if head:
+            calls.append(lambda: self.robot.move_head(*head))
+        if arms:
+            calls.append(lambda: self.robot.move_arms(*arms))
+        for call in calls:
             try:
                 ok = (call() is True) and ok
             except Exception:

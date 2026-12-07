@@ -74,6 +74,12 @@ class RobotInterface(ABC):
     HEAD_LIMITS = {"pitch": (-25, 20), "roll": (-30, 30), "yaw": (-60, 60)}  # degrees
     ARM_LIMITS = (-29, 90)  # degrees: -29 is fully raised, 90 is down by the side
 
+    EXPRESSIONS = {"NEUTRAL", "HAPPY", "LOVE", "SLEEPY", "CURIOUS", "PANIC", "WORRIED", "SAD", "SURPRISED"}
+
+    def set_led_pattern(self, rgb, rgb2, pattern: str, period_ms: int) -> bool:
+        """Animated LED (BREATHE / BLINK) when the backend supports it."""
+        return False
+
     def move_head(self, pitch: float, roll: float, yaw: float) -> bool:
         """Move the head when the backend supports it (values are clamped)."""
         return False

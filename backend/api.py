@@ -332,7 +332,9 @@ def _service_result(result):
     elif ("already active" in normalized or "already exists" in normalized
           or "no copycat game is active" in normalized or "no speech interaction is active" in normalized
           or "not awaiting" in normalized or "is not awaiting" in normalized or "only a simulated delivered" in normalized
-          or "maximum simulated attempts" in normalized or "outside its configured window" in normalized):
+          or "maximum simulated attempts" in normalized or "outside its configured window" in normalized
+          or "needs the real misty" in normalized or "already known" in normalized
+          or "training is already active" in normalized):
         code = status.HTTP_409_CONFLICT
         detail = str(error)
     elif "unavailable" in normalized or "not initialized" in normalized:
@@ -348,7 +350,7 @@ def _service_result(result):
 
 
 class RobotExpressionRequest(APIRequest):
-    expression: Literal["NEUTRAL", "HAPPY", "LOVE", "SLEEPY", "CURIOUS"]
+    expression: Literal["NEUTRAL", "HAPPY", "LOVE", "SLEEPY", "CURIOUS", "PANIC", "WORRIED", "SAD", "SURPRISED"]
 
 
 class RobotLedRequest(APIRequest):
@@ -389,6 +391,43 @@ class TimelineUpdateRequest(APIRequest):
 
 class NotificationReadRequest(APIRequest):
     notification_id: int | None = Field(default=None, ge=1)
+
+
+class SayRequest(APIRequest):
+    text: str = Field(min_length=1, max_length=500)
+
+
+class TypedRequest(APIRequest):
+    text: str = Field(min_length=1, max_length=500)
+
+
+class HeadRequest(APIRequest):
+    pitch: float = Field(default=0, ge=-25, le=20)
+    roll: float = Field(default=0, ge=-30, le=30)
+    yaw: float = Field(default=0, ge=-60, le=60)
+
+
+class ArmsRequest(APIRequest):
+    left: float = Field(default=90, ge=-29, le=90)
+    right: float = Field(default=90, ge=-29, le=90)
+
+
+class LedStateRequest(APIRequest):
+    state: Literal["IDLE", "LISTENING", "THINKING", "WORKING", "REMINDER", "PAUSED", "LOW_BATTERY", "ALERT",
+                   "ERROR", "OFF"]
+
+
+class ReactionRequest(APIRequest):
+    moment: str = Field(pattern=r"^[A-Z_]{2,20}$")
+
+
+class FaceTrainRequest(APIRequest):
+    name: str = Field(min_length=1, max_length=30)
+    consent_confirmed: bool
+
+
+class FaceRecognitionRequest(APIRequest):
+    enabled: bool
 
 
 class ModuleControlRequest(APIRequest):
@@ -632,6 +671,83 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     @app.post("/api/v1/notifications/read", dependencies=[Depends(require_access_token)])
     def read_notifications(payload: NotificationReadRequest, request: Request):
         return _component(request, "notifications").mark_read(payload.notification_id)
+
+    # ------------------------------------------------------------------
+    # Manual controls (owner request 2026-12-07, item 5) and faces (item 2)
+    # ------------------------------------------------------------------
+
+    @app.post("/api/v1/robot/say", dependencies=[Depends(require_admin)])
+    def robot_say(payload: SayRequest, request: Request):
+        return _service_result(_component(request, "speech_output").speak(payload.text))
+
+    @app.post("/api/v1/robot/head", dependencies=[Depends(require_admin)])
+    def robot_head(payload: HeadRequest, request: Request):
+        robot = _robot(request)
+        if robot.move_head(payload.pitch, payload.roll, payload.yaw) is not True:
+            raise HTTPException(status_code=409, detail="Robot did not accept the head position.")
+        return {"success": True}
+
+    @app.post("/api/v1/robot/arms", dependencies=[Depends(require_admin)])
+    def robot_arms(payload: ArmsRequest, request: Request):
+        robot = _robot(request)
+        if robot.move_arms(payload.left, payload.right) is not True:
+            raise HTTPException(status_code=409, detail="Robot did not accept the arm positions.")
+        return {"success": True}
+
+    @app.post("/api/v1/robot/led-state", dependencies=[Depends(require_admin)])
+    def robot_led_state(payload: LedStateRequest, request: Request):
+        from assistant import led_scheme
+        if not led_scheme.apply(_robot(request), payload.state):
+            raise HTTPException(status_code=409, detail="Robot did not accept the LED state.")
+        return {"success": True, "state": payload.state}
+
+    @app.post("/api/v1/robot/reaction", dependencies=[Depends(require_admin)])
+    def robot_reaction(payload: ReactionRequest, request: Request):
+        from assistant.reactions import REACTIONS
+        if payload.moment not in REACTIONS:
+            raise HTTPException(status_code=422, detail=f"moment must be one of {sorted(REACTIONS)}.")
+        return {"success": _component(request, "assistant").reactions.react(payload.moment)}
+
+    @app.post("/api/v1/assistant/request", dependencies=[Depends(require_admin)])
+    def assistant_typed_request(payload: TypedRequest, request: Request):
+        """Type a request instead of saying it after "Hello Misty"."""
+        return {"success": True, **_component(request, "assistant").handle_request(payload.text)}
+
+    @app.post("/api/v1/assistant/wake", dependencies=[Depends(require_admin)])
+    def assistant_wake(request: Request):
+        """Act as if someone said "Hello Misty" (Misty asks and listens)."""
+        import threading as _threading
+        assistant = _component(request, "assistant")
+        if not callable(getattr(assistant.robot, "record_audio", None)):
+            raise HTTPException(status_code=409, detail="Listening needs the real Misty (ROBOT_MODE=REAL).")
+        _threading.Thread(target=assistant.handle_wake, daemon=True).start()
+        return {"success": True, "message": "Misty is asking what you need."}
+
+    @app.get("/api/v1/faces", dependencies=[Depends(require_access_token)])
+    def list_faces(request: Request):
+        faces = _component(request, "faces")
+        result = faces.list_faces()
+        return {**result, "status": faces.get_status()} if result.get("success") else _service_result(result)
+
+    @app.post("/api/v1/faces/train", dependencies=[Depends(require_admin)])
+    def train_face(payload: FaceTrainRequest, request: Request):
+        return _service_result(_component(request, "faces").train(payload.name, payload.consent_confirmed))
+
+    @app.delete("/api/v1/faces/{name}", dependencies=[Depends(require_admin)])
+    def forget_face(name: str, request: Request):
+        return _service_result(_component(request, "faces").forget(name))
+
+    @app.put("/api/v1/faces/recognition", dependencies=[Depends(require_admin)])
+    def set_face_recognition(payload: FaceRecognitionRequest, request: Request):
+        return _service_result(_component(request, "faces").set_recognition(payload.enabled))
+
+    @app.get("/api/v1/help", dependencies=[Depends(require_access_token)])
+    def get_help():
+        from assistant import led_scheme
+        from assistant.reactions import REACTIONS
+        from assistant.tiers import catalogue
+        return {"success": True, "leds": led_scheme.legend(), "tiers": catalogue(),
+                "reactions": sorted(REACTIONS)}
 
     @app.get("/api/v1/system/security", dependencies=[Depends(require_admin)])
     def get_security_status(request: Request):

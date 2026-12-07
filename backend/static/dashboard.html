@@ -62,7 +62,7 @@
     .topbar input { margin:0; width:260px; background:#111; color:#fff; border:1px solid #333; }
     .topbar button { background:#fff; color:#000; }
     .topbar button.secondary { background:#1c1c1c; color:#fff; border:1px solid #333; }
-    .pill { border:1px solid #444; border-radius:999px; padding:3px 10px; font-size:.75rem; letter-spacing:.05em; color:#ddd; }
+    .pill { white-space:nowrap; border:1px solid #444; border-radius:999px; padding:3px 10px; font-size:.75rem; letter-spacing:.05em; color:#ddd; }
     .pill.ok { background:#fff; color:#000; border-color:#fff; }
     .bell { position:relative; background:transparent !important; border:1px solid #333 !important; color:#fff !important; padding:7px 11px !important; }
     .bell b { position:absolute; top:-6px; right:-6px; background:#fff; color:#000; border-radius:999px; font-size:.7rem; padding:1px 6px; }
@@ -88,9 +88,17 @@
     button.danger { background:#b00020; }
     input,select,textarea { border-color:#c9c9c9; }
     .tile { background:#fafafa; }
-    .HEALTHY,.ACTIVE,.DISPATCHED,.REVIEWED { color:#000; background:#e9e9e9; }
-    .WARNING,.NEEDS_REVIEW,.FOLLOW_UP,.RETRY { color:#fff; background:#555; }
-    .ERROR,.FAILED,.DISMISSED,.CANCELLED { color:#fff; background:#000; }
+    .HEALTHY,.ACTIVE,.DISPATCHED,.REVIEWED { color:#0b6b2e; background:#dff5e6; }
+    .WARNING,.NEEDS_REVIEW,.FOLLOW_UP,.RETRY { color:#7a4b00; background:#ffefc7; }
+    .ERROR,.FAILED,.DISMISSED,.CANCELLED { color:#fff; background:#c62828; }
+    .swatch { display:inline-block; width:14px; height:14px; border-radius:50%; border:1px solid #000; vertical-align:middle; }
+    .led-buttons { display:flex; flex-wrap:wrap; gap:6px; }
+    .led-buttons button { padding:6px 10px; font-size:.82rem; }
+    .help-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:22px; }
+    .help-list { padding-left:20px; margin:6px 0 14px; }
+    .help-list li { margin:4px 0; }
+    .tier-tag { font-weight:700; text-align:center; border-radius:4px; color:#fff; width:42px; }
+    .tier-tag.t1 { background:#c62828; } .tier-tag.t2 { background:#ef6c00; } .tier-tag.t3 { background:#1565c0; } .tier-tag.t4 { background:#757575; }
     #notice { min-height:0; margin:0; color:#fff; font-size:.82rem; max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     /* Timeline */
     .tl-wrap { position:relative; overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:#fff; }
@@ -99,9 +107,9 @@
     .tl-lanes { position:relative; min-width:1400px; }
     .tl-now { position:absolute; top:0; bottom:0; width:2px; background:#000; z-index:2; }
     .tl-block { position:absolute; height:34px; border-radius:6px; padding:3px 8px; font-size:.76rem; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; cursor:pointer; border:1px solid #000; }
-    .tl-block.t1 { background:#000; color:#fff; }
-    .tl-block.t2 { background:#4a4a4a; color:#fff; }
-    .tl-block.t3 { background:#fff; color:#000; }
+    .tl-block.t1 { background:#c62828; color:#fff; border-color:#7f0000; }
+    .tl-block.t2 { background:#ef6c00; color:#fff; border-color:#8a3d00; }
+    .tl-block.t3 { background:#e3f0ff; color:#0d3c78; border-color:#1565c0; }
     .tl-block.t4 { background:repeating-linear-gradient(45deg,#fff,#fff 6px,#eee 6px,#eee 12px); color:#000; border-style:dashed; }
     .tl-block.RUNNING { outline:3px solid #000; outline-offset:2px; }
     .tl-block.PAUSED { opacity:.6; }
@@ -111,8 +119,9 @@
     .notif { display:flex; gap:12px; padding:10px 4px; border-bottom:1px solid var(--line); }
     .notif.unread { font-weight:600; }
     .notif .lvl { min-width:74px; font-size:.7rem; letter-spacing:.06em; text-align:center; border:1px solid #000; border-radius:4px; padding:2px 4px; height:fit-content; }
-    .notif .lvl.CRITICAL { background:#000; color:#fff; }
-    .notif .lvl.WARNING { background:#555; color:#fff; }
+    .notif .lvl.CRITICAL { background:#c62828; color:#fff; border-color:#c62828; }
+    .notif .lvl.WARNING { background:#ffb300; color:#000; border-color:#ffb300; }
+    .notif .lvl.SUCCESS { background:#2e7d32; color:#fff; border-color:#2e7d32; }
     .notif small { color:var(--muted); display:block; font-weight:400; }
     .drawer { position:fixed; top:56px; right:0; width:380px; max-height:calc(100vh - 56px); overflow-y:auto; background:#fff; border-left:1px solid #000; border-bottom:1px solid #000; box-shadow:-8px 8px 24px #0002; padding:14px 16px; display:none; z-index:20; }
     .drawer.open { display:block; }
@@ -196,7 +205,7 @@
         <div id="cc-robot" class="grid"><p class="empty">Connect to load robot state.</p></div>
         <div class="form-grid" style="margin-top:12px">
           <div><button type="button" id="cc-robot-stop" class="danger">Safe stop</button></div>
-          <label>Expression<select id="cc-expression"><option>NEUTRAL</option><option>HAPPY</option><option>CURIOUS</option><option>LOVE</option><option>SLEEPY</option></select></label>
+          <label>Expression<select id="cc-expression"><option>NEUTRAL</option><option>HAPPY</option><option>CURIOUS</option><option>LOVE</option><option>SLEEPY</option><option>SURPRISED</option><option>WORRIED</option><option>SAD</option><option>PANIC</option></select></label>
           <div><button type="button" id="cc-expression-apply" class="secondary">Apply expression</button></div>
           <label>LED colour<input id="cc-led" type="color" value="#1e88b4"></label>
           <div><button type="button" id="cc-led-apply" class="secondary">Set LED</button> <button type="button" id="cc-led-off" class="secondary">LED off</button></div>
@@ -247,13 +256,13 @@
       <div id="cc-audit" class="table-wrap"><p class="empty">Connect to load API activity.</p></div>
     </section>
     <section class="panel" id="assistant-panel"><h2>Misty assistant</h2>
-      <p class="subtle">Always listening for "Hello Misty" on the real robot. Light colours: dim white = waiting, blue = listening to you, green = working on a task. Speech before "Hello Misty" is never saved or sent.</p>
+      <p class="subtle">Always listening for "Hello Misty" on the real robot. Light colours: purple = waiting, blue = listening to you, green = working on a task (see Help for all colours). Speech before "Hello Misty" is never saved or sent.</p>
       <div id="assistant-state" class="grid" style="margin-top:10px"><p class="empty">Connect to load the assistant.</p></div>
     </section>
     <section class="panel" id="timeline-panel"><h2>Task timeline</h2>
       <p class="subtle">Next 6 hours (scroll sideways). Blocks can overlap; when they do, the more important tier runs and the other waits or pauses. Click a block to edit it.</p>
       <div class="tl-wrap" style="margin-top:12px"><div class="tl-axis" id="tl-axis"></div><div class="tl-lanes" id="tl-lanes"></div></div>
-      <div class="legend"><span><i style="background:#000"></i>Tier 1 safety</span><span><i style="background:#4a4a4a"></i>Tier 2 health</span><span><i style="background:#fff"></i>Tier 3 your requests</span><span><i style="background:repeating-linear-gradient(45deg,#fff,#fff 3px,#ddd 3px,#ddd 6px);border-style:dashed"></i>Tier 4 background</span><span>Thick outline = running now</span></div>
+      <div class="legend"><span><i style="background:#c62828"></i>Tier 1 safety</span><span><i style="background:#ef6c00"></i>Tier 2 health</span><span><i style="background:#e3f0ff;border-color:#1565c0"></i>Tier 3 your requests</span><span><i style="background:repeating-linear-gradient(45deg,#fff,#fff 3px,#ddd 3px,#ddd 6px);border-style:dashed"></i>Tier 4 background</span><span>Thick outline = running now</span></div>
       <h3 style="margin-top:18px">Add or edit a block</h3>
       <form id="tl-form" class="form-grid">
         <input type="hidden" name="id">
@@ -271,6 +280,63 @@
       <p class="subtle">Alerts from Misty, the timeline, the battery and safety detections.</p>
       <div style="margin:8px 0"><button type="button" id="notif-read-all" class="secondary">Mark all as read</button></div>
       <div id="notif-list"><p class="empty">Connect to load notifications.</p></div>
+    </section>
+    <section class="panel" id="manual-speech-panel"><h2>Speak and ask</h2>
+      <p class="subtle">Use these when voice is not convenient. Typing a request does exactly what saying it after "Hello Misty" would do.</p>
+      <form id="mc-request-form" class="form-grid"><label class="wide">Type a request (e.g. "remind me to drink water in 10 minutes", "tell me a joke", "stop")<input name="text" maxlength="500" required></label><div><button type="submit">Send to Misty</button> <button type="button" id="mc-wake" class="secondary">Ask Misty to listen now</button></div></form>
+      <form id="mc-say-form" class="form-grid" style="margin-top:12px"><label class="wide">Make Misty say<input name="text" maxlength="500" required></label><div><button type="submit">Say it</button> <button type="button" id="mc-stop-speech" class="secondary">Stop speaking</button></div></form>
+    </section>
+    <section class="panel" id="manual-body-panel"><h2>Body, lights and reactions</h2>
+      <p class="subtle">Head and arms only; wheels are never driven from here. Positions are kept within Misty's safe range.</p>
+      <form id="mc-head-form" class="form-grid">
+        <label>Head up / down <input name="pitch" type="range" min="-25" max="20" value="0"></label>
+        <label>Head tilt <input name="roll" type="range" min="-30" max="30" value="0"></label>
+        <label>Head turn <input name="yaw" type="range" min="-60" max="60" value="0"></label>
+        <div><button type="submit">Move head</button></div>
+      </form>
+      <form id="mc-arms-form" class="form-grid" style="margin-top:8px">
+        <label>Left arm (up ↔ down)<input name="left" type="range" min="-29" max="90" value="90"></label>
+        <label>Right arm (up ↔ down)<input name="right" type="range" min="-29" max="90" value="90"></label>
+        <div><button type="submit">Move arms</button></div>
+      </form>
+      <h3>LED states</h3><div id="mc-led-buttons" class="led-buttons"></div>
+      <h3>Reactions</h3><div id="mc-reaction-buttons" class="led-buttons"></div>
+      <div style="margin-top:12px"><button type="button" id="mc-safe-stop" class="danger">Safe stop</button></div>
+    </section>
+    <section class="panel" id="faces-panel"><h2>Faces</h2>
+      <p class="subtle">To teach Misty a face: the person stands about 1 metre in front of Misty, faces it in good light, alone in view, and keeps still for about 15 seconds. No photo upload is needed. Misty's own LED shows its training colours, and Misty says whether it worked. Face data stays on the robot.</p>
+      <form id="faces-train-form" class="form-grid">
+        <label>Name<input name="name" maxlength="30" required></label>
+        <label class="wide"><span><input name="consent" type="checkbox" style="width:auto" required> This person agrees to Misty learning their face</span></label>
+        <div><button type="submit">Start face training</button></div>
+      </form>
+      <div style="margin:12px 0"><label><span><input id="faces-recognition" type="checkbox" style="width:auto"> Face recognition on (greets known people, alerts for unknown people)</span></label></div>
+      <div id="faces-list" class="table-wrap"><p class="empty">Connect to load known faces.</p></div>
+    </section>
+    <section class="panel" id="help-panel"><h2>Help</h2>
+      <div class="help-grid">
+        <div><h3>Talking to Misty</h3><ol class="help-list">
+          <li>Wait for the <b>purple</b> light (slow breathing): Misty is waiting.</li>
+          <li>Say <b>"Hello Misty"</b>. Misty answers and the light turns <b>blue</b> (pulsing).</li>
+          <li>Say what you need within about 6 seconds.</li>
+          <li><b>Green</b> means Misty is working. You can still say "Hello Misty", except while it is talking.</li></ol>
+          <h3>Things you can say</h3><ul class="help-list">
+          <li>"Tell me a joke / a story / some trivia (about cats)"</li>
+          <li>"Remind me to take my medicine in 10 minutes" / "at 3 pm"</li>
+          <li>"Remind me to call mum at 8 pm"</li>
+          <li>"What are you doing?" (current task and next 3)</li>
+          <li>"Stop" (cancels the current task)</li>
+          <li>"How is your battery?"</li>
+          <li>"I'm feeling dizzy" (wellbeing check) · "Help me" (emergency guidance)</li>
+          <li>Anything else starts a conversation.</li></ul>
+          <h3>Emergency numbers (Malaysia)</h3><p>999 police and ambulance · 994 fire and rescue. Misty never calls anyone by itself.</p>
+        </div>
+        <div><h3>MistyCare light colours</h3><div id="help-leds"></div>
+          <h3>Misty's built-in light colours</h3><div id="help-native"></div></div>
+        <div><h3>Importance tiers</h3><p class="subtle">When tasks clash, the lower tier number wins; the paused task resumes afterwards. Same tier waits its turn. Tier 4 never interrupts.</p><div id="help-tiers"></div>
+          <h3>Safety limits</h3><ul class="help-list"><li>Driving is capped at 20% speed and stops by itself after 1.5 seconds.</li><li>Misty's bump and distance sensors stop it near obstacles and drop-offs.</li><li>Detections are never confirmed emergencies until a person reviews them.</li><li>Speech before "Hello Misty" is never stored or sent anywhere.</li></ul>
+          <h3>Troubleshooting</h3><ul class="help-list"><li>Misty does not react: check the toolbar says REAL · CONNECTED, and that Misty's IP in .env is right.</li><li>"Hello Misty" not heard: speak clearly within 1–2 m; Misty listens in 4-second windows.</li><li>Battery health is low: keep Misty on its charger (orange light = charging).</li></ul></div>
+      </div>
     </section>
   </main>
   <script>
@@ -538,10 +604,13 @@
         ["companion", "☺", "Companion", "Care", ["Quick activities", "Reading companion", "Companion movement", "Copycat gesture game", "Proactive check-ins"]],
         ["reminders", "⏰", "Reminders", "Care", ["Active reminders", "Reminder escalation and adherence", "Quiet hours"]],
         ["safety", "⚠", "Safety", "Care", ["Safety event review", "Safety detection pipeline", "Night monitoring (simulation)", "Patrol plan (simulation)", "Simulated presence (development only)"]],
+        ["manual", "✋", "Manual control", "Robot", ["Speak and ask", "Body, lights and reactions"]],
         ["robot", "◎", "Robot & voice", "Robot", ["Robot", "Voice and ambient settings", "Voice interaction state", "Voice activity analysis"]],
+        ["faces", "☻", "Faces", "Robot", ["Faces"]],
         ["people", "✎", "Personalisation", "Robot", ["Communication style", "Topic preferences", "Saved preferences", "Conversation data"]],
         ["reports", "▤", "Reports", "Records", ["Monthly report"]],
         ["system", "⚙", "System", "Records", ["Background modules", "AI diagnostics", "System diagnostics", "API activity log", "Database backups", "Personal data audit"]],
+        ["help", "?", "Help", "Records", ["Help"]],
       ];
       const main = document.querySelector("main");
       const panels = {};
@@ -550,7 +619,7 @@
         if (h) panels[h.textContent.trim()] = panel;
       });
       const auth = document.querySelector(".auth") && document.querySelector(".auth").closest("section.panel");
-      const titleOf = { overview: "Live status of Misty and MistyCare", assistant: "What Misty is doing and will do next", notifications: "Everything that needs your attention" };
+      const titleOf = { overview: "Live status of Misty and MistyCare", assistant: "What Misty is doing and will do next", notifications: "Everything that needs your attention", manual: "Do it yourself when needed", faces: "Who Misty knows", help: "Lights, voice commands, tiers and safety" };
 
       // ---------- Shell ----------
       const app = el("div", null, "app");
@@ -626,7 +695,7 @@
       if (!hub) return;
 
       // ---------- Assistant ----------
-      const LIGHT = { STOPPED: ["#000", "Stopped"], IDLE: ["#ddd", "Waiting for \"Hello Misty\""], LISTENING: ["#2a63ff", "Listening to you"], WORKING: ["#18a058", "Working on a task"] };
+      const LIGHT = { STOPPED: ["#000", "Stopped"], IDLE: ["#7800ff", "Purple: waiting for \"Hello Misty\""], LISTENING: ["#0050ff", "Blue: listening to you"], WORKING: ["#00c83c", "Green: working on a task"] };
       const loadAssistant = async () => {
         const a = await hub.api("/api/v1/assistant");
         const [colour, text] = LIGHT[a.state] || LIGHT.STOPPED;
@@ -715,6 +784,60 @@
       window.addEventListener("mistycare:connected", () => { loadKinds().catch(() => {}); refresh(); if (timer === null) timer = setInterval(refresh, 4000); });
       window.addEventListener("mistycare:refresh", refresh);
       window.addEventListener("mistycare:disconnected", () => { if (timer !== null) { clearInterval(timer); timer = null; } tasks = []; badge.style.display = "none"; mode.textContent = "OFFLINE"; mode.className = "pill"; for (const id of ["assistant-state", "tl-lanes", "tl-list", "notif-list"]) $(id).replaceChildren(el("p", "Disconnected.", "empty")); drawerList.replaceChildren(); });
+    })();
+  </script>
+  <script>
+    // Manual controls, faces and help (owner requests 2026-12-07). textContent only.
+    (() => {
+      const hub = window.MistyCareDashboard;
+      if (!hub) return;
+      const $ = (id) => document.getElementById(id);
+      const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined && text !== null) n.textContent = String(text); if (cls) n.className = cls; return n; };
+      const run = async (fn, ok) => { try { await fn(); if (ok) hub.notice(ok); } catch (error) { hub.notice(error.message, true); } };
+      const post = (path, body, method = "POST") => hub.api(path, { method, body: JSON.stringify(body || {}) });
+      const swatch = (rgb) => { const s = el("i", null, "swatch"); s.style.background = `rgb(${rgb.join(",")})`; return s; };
+
+      // ---- Manual speech / requests ----
+      $("mc-request-form").addEventListener("submit", (e) => { e.preventDefault(); const t = e.target.elements.text; run(async () => { const r = await post("/api/v1/assistant/request", { text: t.value }); t.value = ""; hub.notice(r.task ? `Planned: ${r.task.title} (${(r.decision || "").toLowerCase().replaceAll("_", " ")})` : "Done."); }); });
+      $("mc-say-form").addEventListener("submit", (e) => { e.preventDefault(); const t = e.target.elements.text; run(async () => { await post("/api/v1/robot/say", { text: t.value }); t.value = ""; }, "Misty is speaking."); });
+      $("mc-stop-speech").addEventListener("click", () => run(() => post("/api/v1/voice/stop"), "Speech stopped."));
+      $("mc-wake").addEventListener("click", () => run(() => post("/api/v1/assistant/wake"), "Misty is asking what you need."));
+      $("mc-head-form").addEventListener("submit", (e) => { e.preventDefault(); const f = e.target.elements; run(() => post("/api/v1/robot/head", { pitch: Number(f.pitch.value), roll: Number(f.roll.value), yaw: Number(f.yaw.value) }), "Head moved."); });
+      $("mc-arms-form").addEventListener("submit", (e) => { e.preventDefault(); const f = e.target.elements; run(() => post("/api/v1/robot/arms", { left: Number(f.left.value), right: Number(f.right.value) }), "Arms moved."); });
+      $("mc-safe-stop").addEventListener("click", () => run(() => post("/api/v1/robot/stop"), "Robot returned to a safe state."));
+
+      // ---- Faces ----
+      const loadFaces = async () => {
+        try {
+          const data = await hub.api("/api/v1/faces");
+          $("faces-recognition").checked = !!(data.status && data.status.recognition_enabled);
+          const t = el("table"), h = el("tr"); ["Known face", ""].forEach((x) => h.append(el("th", x))); t.append(h);
+          (data.faces || []).forEach((name) => { const tr = el("tr"), b = el("button", "Forget", "secondary"); b.type = "button"; b.addEventListener("click", () => { if (confirm(`Remove ${name}'s face from Misty?`)) run(async () => { await hub.api(`/api/v1/faces/${encodeURIComponent(name)}`, { method: "DELETE" }); await loadFaces(); }, "Face removed."); }); tr.append(el("td", name)); const td = el("td"); td.append(b); tr.append(td); t.append(tr); });
+          $("faces-list").replaceChildren((data.faces || []).length ? t : el("p", "No faces learned yet.", "empty"));
+          if (data.status && data.status.training) $("faces-list").prepend(el("p", `Training ${data.status.training}… look at Misty.`, "subtle"));
+        } catch (error) { $("faces-list").replaceChildren(el("p", error.message, "empty")); }
+      };
+      $("faces-train-form").addEventListener("submit", (e) => { e.preventDefault(); const f = e.target.elements; run(async () => { await post("/api/v1/faces/train", { name: f.name.value, consent_confirmed: f.consent.checked }); f.name.value = ""; f.consent.checked = false; setTimeout(loadFaces, 3000); setTimeout(loadFaces, 23000); }, "Face training started: look at Misty."); });
+      $("faces-recognition").addEventListener("change", (e) => run(async () => { await post("/api/v1/faces/recognition", { enabled: e.target.checked }, "PUT"); await loadFaces(); }, e.target.checked ? "Face recognition on." : "Face recognition off."));
+
+      // ---- Help + LED/reaction buttons ----
+      const loadHelp = async () => {
+        const help = await hub.api("/api/v1/help");
+        const leds = el("table"); leds.append(Object.assign(el("tr"), {}));
+        leds.replaceChildren(...help.leds.mistycare.map((l) => { const tr = el("tr"), td = el("td"); td.append(swatch(l.rgb), document.createTextNode(` ${l.state.toLowerCase().replace("_", " ")} (${l.pattern})`)); tr.append(td, el("td", l.meaning)); return tr; }));
+        $("help-leds").replaceChildren(leds);
+        const native = el("table");
+        native.replaceChildren(...help.leds.native.map((n) => { const tr = el("tr"); tr.append(el("td", `${n.colour} · ${n.behaviour}`), el("td", n.meaning)); return tr; }));
+        $("help-native").replaceChildren(native);
+        const tiers = el("table");
+        tiers.replaceChildren(...help.tiers.map((t) => { const tr = el("tr"); tr.append(el("td", `T${t.tier}`, `tier-tag t${t.tier}`), el("td", t.description)); return tr; }));
+        $("help-tiers").replaceChildren(tiers);
+        $("mc-led-buttons").replaceChildren(...help.leds.mistycare.map((l) => { const b = el("button", null, "secondary"); b.type = "button"; b.append(swatch(l.rgb), document.createTextNode(` ${l.state.toLowerCase().replace("_", " ")}`)); b.addEventListener("click", () => run(() => post("/api/v1/robot/led-state", { state: l.state }), `LED: ${l.state.toLowerCase()}`)); return b; }));
+        $("mc-reaction-buttons").replaceChildren(...help.reactions.map((m) => { const b = el("button", m.toLowerCase().replaceAll("_", " "), "secondary"); b.type = "button"; b.addEventListener("click", () => run(() => post("/api/v1/robot/reaction", { moment: m }), `Reaction: ${m.toLowerCase()}`)); return b; }));
+      };
+      window.addEventListener("mistycare:connected", () => { loadHelp().catch((e) => hub.notice(e.message, true)); loadFaces(); });
+      window.addEventListener("mistycare:refresh", loadFaces);
+      window.addEventListener("mistycare:disconnected", () => { for (const id of ["faces-list", "help-leds", "help-native", "help-tiers", "mc-led-buttons", "mc-reaction-buttons"]) $(id).replaceChildren(el("p", "Disconnected.", "empty")); });
     })();
   </script>
 </body>

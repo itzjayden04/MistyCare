@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 from assistant import intents
 from assistant.reactions import ReactionEngine
-from assistant.tiers import ALERT_SPEECH, DETECTION_KIND
+from assistant.tiers import ALERT_MOMENT, ALERT_SPEECH, DETECTION_KIND
 from monitoring.error_handler import handle_error
 from monitoring.logger import setup_logger
 from speech.audio_convert import to_mono_pcm16
@@ -52,7 +52,7 @@ class MistyAssistant:
         self.notifications = notifications
         self.movements = movements
         self.is_wake = wake_matcher or is_wake_phrase
-        self.reactions = ReactionEngine(robot)
+        self.reactions = ReactionEngine(robot, charging_provider=self._is_charging)
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._mono = monotonic or time.monotonic
         self._sleep = sleep or time.sleep
@@ -83,7 +83,10 @@ class MistyAssistant:
         for thread in self._threads:
             thread.start()
         self._set_state("IDLE")
-        self._notify("Misty is listening for \"Hello Misty\".", "SUCCESS")
+        self.reactions.react("IDLE")
+        if self.notifications is not None:
+            self.notifications.notify("Misty is listening for \"Hello Misty\".", level="SUCCESS",
+                                      category="ASSISTANT", speak="I'm ready. Say Hello Misty when you need me.")
         return {"success": True, "message": "Assistant started."}
 
     def stop(self, timeout=8):
@@ -303,10 +306,11 @@ class MistyAssistant:
                 self._notify(task.title, "INFO", "REMINDER")
             elif kind == "HELP":
                 text, moment = ("I'm here. If this is an emergency, please call 999 now, or 994 for a fire, "
-                                "or ask someone nearby for help."), "ALERT"
+                                "or ask someone nearby for help."), "PANIC"
                 self._notify("Help request heard by Misty.", "CRITICAL", "SAFETY")
             elif kind == "SAFETY_ALERT":
-                text, moment = ALERT_SPEECH.get(task.kind, ALERT_SPEECH["SAFETY"]), "ALERT"
+                text = ALERT_SPEECH.get(task.kind, ALERT_SPEECH["SAFETY"])
+                moment = ALERT_MOMENT.get(task.kind, "ALERT")
             elif kind == "CHARGING":
                 text, moment = payload.get("text", "My battery is low. Please put me on my charger."), "LOW_BATTERY"
             elif kind == "ROUTINE":
@@ -336,6 +340,10 @@ class MistyAssistant:
     # Robot care (item 7)
     # ------------------------------------------------------------------
 
+    def _is_charging(self):
+        battery = getattr(self, "_battery_cache", None)
+        return bool(battery and battery.get("is_charging"))
+
     def _battery(self):
         getter = getattr(self.robot, "get_battery", None)
         try:
@@ -348,6 +356,7 @@ class MistyAssistant:
             return
         self._last_battery_check = self._mono()
         battery = self._battery()
+        self._battery_cache = battery
         if not battery or battery.get("charge_percent") is None or battery.get("is_charging"):
             return
         level = battery["charge_percent"]

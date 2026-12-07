@@ -37,7 +37,12 @@ class MistyRealRobot(RobotInterface):
         "LOVE": "e_Love.jpg",
         "SLEEPY": "e_Sleepy.jpg",
         "CURIOUS": "e_ContentLeft.jpg",
+        "PANIC": "e_Terror.jpg",
+        "WORRIED": "e_ApprehensionConcerned.jpg",
+        "SAD": "e_Sadness.jpg",
+        "SURPRISED": "e_Surprise.jpg",
     }
+    TRANSITIONS = {"BREATHE": "Breathe", "BLINK": "Blink"}
     DRIVE_TIME_LIMIT_MS = 1500
     TIMEOUT_SECONDS = 5
     RECORDING_NAME = "mistycare_listen.wav"
@@ -214,6 +219,46 @@ class MistyRealRobot(RobotInterface):
         if ok:
             self.led_color = {"red": red, "green": green, "blue": blue}
         return ok
+
+    def set_led_pattern(self, rgb, rgb2, pattern: str, period_ms: int) -> bool:
+        if not self.connected or pattern not in self.TRANSITIONS:
+            return False
+        values = list(rgb) + list(rgb2)
+        if any(not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 255 for v in values):
+            return False
+        ok = self._ok("POST", "/api/led/transition", {
+            "Red": rgb[0], "Green": rgb[1], "Blue": rgb[2],
+            "Red2": rgb2[0], "Green2": rgb2[1], "Blue2": rgb2[2],
+            "TransitionType": self.TRANSITIONS[pattern], "TimeMs": max(100, int(period_ms))})
+        if ok:
+            self.led_color = {"red": rgb[0], "green": rgb[1], "blue": rgb[2]}
+        return ok
+
+    # ------------------------------------------------------------------
+    # Faces (Misty's built-in face training and recognition)
+    # ------------------------------------------------------------------
+
+    def known_faces(self):
+        result = self._request("GET", "/api/faces") if self.connected else None
+        return [str(name) for name in result] if isinstance(result, list) else None
+
+    def start_face_training(self, name):
+        return self.connected and self._ok("POST", "/api/faces/training/start", {"FaceId": name})
+
+    def cancel_face_training(self):
+        return self.connected and self._ok("POST", "/api/faces/training/cancel")
+
+    def forget_face(self, name):
+        from urllib.parse import quote
+        return self.connected and self._ok("DELETE", f"/api/faces?FaceId={quote(name)}")
+
+    def set_face_recognition(self, enabled):
+        path = "/api/faces/recognition/start" if enabled else "/api/faces/recognition/stop"
+        return self.connected and self._ok("POST", path)
+
+    @property
+    def pubsub_url(self):
+        return self.base_url.replace("http://", "ws://", 1) + "/pubsub"
 
     def move_head(self, pitch: float, roll: float, yaw: float) -> bool:
         if not self.connected:

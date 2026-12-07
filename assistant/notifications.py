@@ -20,8 +20,10 @@ class NotificationCenter:
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
         self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self.announcer = None  # set by the application: speaks notifications that carry `speak`
 
-    def notify(self, title, level="INFO", category="SYSTEM", detail=None):
+    def notify(self, title, level="INFO", category="SYSTEM", detail=None, speak=None, moment=None):
+        """Record a notification; when ``speak`` is given, Misty also says it aloud."""
         level = level if level in LEVELS else "INFO"
         item = {
             "id": next(self._ids),
@@ -31,9 +33,12 @@ class NotificationCenter:
             "title": str(title)[:160],
             "detail": str(detail)[:300] if detail else None,
             "read": False,
+            "spoken": bool(speak),
         }
         with self._lock:
             self._items.append(item)
+        if speak and self.announcer is not None:
+            self.announcer.announce(speak, moment=moment, priority=level == "CRITICAL")
         return item
 
     def list(self, limit=50, unread_only=False):

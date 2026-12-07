@@ -59,12 +59,12 @@ def run_tests():
     app = create_app(runtime=None, api_token=TOKEN)
     routes = [route_pattern(r.path) for r in app.routes if getattr(r, "path", "").startswith("/api/")]
     calls = set()
-    for raw in re.findall(r"""api\(\s*[`"'](/api/v1/[^`"'?]*)""", html):
+    for raw in re.findall(r"""(?:api|post)\(\s*[`"'](/api/v1/[^`"'?]*)""", html):
         calls.add(re.sub(r"\$\{[^}]+\}", "X", raw))
     print(f"{len(calls)} distinct API paths referenced")
     missing = sorted(path for path in calls if not any(p.match(path) for p in routes))
     assert not missing, f"Dashboard calls unknown API paths: {missing}"
-    for needed in ("/api/v1/timeline", "/api/v1/notifications", "/api/v1/assistant", "/api/v1/robot", "/api/v1/ai/diagnostics", "/api/v1/system/modules", "/api/v1/settings",
+    for needed in ("/api/v1/faces", "/api/v1/help", "/api/v1/robot/say", "/api/v1/assistant/request", "/api/v1/timeline", "/api/v1/notifications", "/api/v1/assistant", "/api/v1/robot", "/api/v1/ai/diagnostics", "/api/v1/system/modules", "/api/v1/settings",
                    "/api/v1/system/api-audit", "/api/v1/safety/detections/status", "/api/v1/reminders/adherence"):
         assert needed in calls, needed
     print("API references passed.")
@@ -74,7 +74,7 @@ def run_tests():
     # ------------------------------------------
     print("\n[2] JavaScript...")
     scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
-    assert len(scripts) == 3  # page, control centre, app shell
+    assert len(scripts) == 4  # page, control centre, app shell, manual/faces/help
     node = shutil.which("node")
     if node:
         for index, script in enumerate(scripts):

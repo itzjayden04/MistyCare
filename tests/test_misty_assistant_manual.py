@@ -49,6 +49,10 @@ class Robot(MistySimulation):
         self.led_log.append((r, g, b))
         return super().set_led(r, g, b)
 
+    def set_led_pattern(self, rgb, rgb2, pattern, period_ms):
+        self.led_log.append(tuple(rgb))
+        return super().set_led_pattern(rgb, rgb2, pattern, period_ms)
+
 
 class Recognizer:
     initialized = True

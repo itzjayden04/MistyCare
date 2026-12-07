@@ -69,12 +69,19 @@ DETECTION_KIND = {
 ALERT_SPEECH = {
     "SMOKE_ALARM": "I think I hear a smoke alarm. Please check that everyone is safe. If there is a fire, leave and call 994.",
     "FIRE_SMOKE": "I may be seeing smoke or fire. Please check right away. If there is a fire, leave and call 994.",
-    "FALL": "It looks like someone may have fallen. Are you okay? If you need help, call 999.",
+    "FALL": "Fall detected! Someone please help! Are you okay? If you are hurt, call 999.",
     "DISTRESS_SOUND": "I heard a loud or worrying sound. Is everything okay?",
     "DANGEROUS_ACTION": "Please be careful. That might not be safe.",
     "UNKNOWN_PERSON": "Hello. I don't think we've met. I've let the owner know someone is here.",
     "PERSON_UNWELL": "You don't seem to be feeling well. Would you like me to remind you to rest, or call someone?",
     "SAFETY": "I noticed something that may need checking.",
+}
+
+# Face/gesture to show with each alert.
+ALERT_MOMENT = {
+    "SMOKE_ALARM": "PANIC", "FIRE_SMOKE": "PANIC", "FALL": "PANIC", "HELP_REQUEST": "PANIC",
+    "DISTRESS_SOUND": "WORRIED", "DANGEROUS_ACTION": "WORRIED", "PERSON_UNWELL": "WORRIED",
+    "UNKNOWN_PERSON": "ALERT", "SAFETY": "ALERT",
 }
 
 

@@ -15,6 +15,8 @@ from monitoring.runtime_history import RuntimeHistoryService
 from robot import MistySimulation, CompanionMovementService, CopycatMovementGame
 from robot.misty_real import MistyRealRobot
 from assistant.misty_assistant import MistyAssistant
+from assistant.announcer import Announcer
+from assistant.faces import FaceService
 from assistant.notifications import NotificationCenter
 from assistant.task_store import TaskStore
 from assistant.timeline import TaskTimeline
@@ -279,6 +281,18 @@ class MistyCareApplication:
         )
 
         notifications = NotificationCenter()
+
+        def announce_detection(kind, severity, event_id):
+            """Item 3: every safety detection is spoken, with a fitting face."""
+            assistant_service = self.services.get("assistant")
+            if assistant_service is not None and assistant_service.get_status()["running"]:
+                return assistant_service.raise_detection(kind, severity, event_id)  # tier-1 task
+            from assistant.tiers import ALERT_MOMENT, ALERT_SPEECH, DETECTION_KIND
+            timeline_kind = DETECTION_KIND.get(kind, "SAFETY")
+            notifications.announcer and notifications.announcer.announce(
+                ALERT_SPEECH.get(timeline_kind, ALERT_SPEECH["SAFETY"]),
+                moment=ALERT_MOMENT.get(timeline_kind, "ALERT"), priority=severity == "CRITICAL")
+            return None
         speech_to_text = SpeechToTextService(Config.SPEECH_MODEL_PATH or None)
         transcription_result = speech_to_text.initialize()
         self.system_monitor.register_module(
@@ -375,8 +389,7 @@ class MistyCareApplication:
                     notifications.notify(
                         f"Safety: {kind.replace('_', ' ').lower()} needs review (event {event_id})",
                         level="CRITICAL" if severity == "CRITICAL" else "WARNING", category="SAFETY"),
-                    self.services.get("assistant") and self.services["assistant"].raise_detection(
-                        kind, severity, event_id),
+                    announce_detection(kind, severity, event_id),
                 ),
             ),
             "smoke_alarm_detector": SmokeAlarmT3Detector(),
@@ -432,7 +445,11 @@ class MistyCareApplication:
             self.robot, speech_to_text, speech_output, timeline,
             companion=companion_service, notifications=notifications, movements=movement_service,
         )
-        self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant})
+        notifications.announcer = Announcer(speech_output, assistant.reactions)
+        faces = FaceService(self.robot, notifications=notifications,
+                            detection_pipeline=self.services.get("detection_pipeline"))
+        self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant,
+                              "faces": faces, "announcer": notifications.announcer})
         if robot_mode == "REAL" and Config.ASSISTANT_ENABLED:
             started = assistant.start()
             if not started.get("success"):
@@ -628,6 +645,10 @@ class MistyCareApplication:
         assistant = self.services.get("assistant")
         if assistant is not None:
             assistant.stop()
+        for name in ("faces", "announcer"):
+            service = self.services.get(name)
+            if service is not None:
+                service.shutdown() if name == "faces" else service.stop()
 
         ambient = self.services.get("ambient_presence")
         if ambient is not None:
