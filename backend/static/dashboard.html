@@ -321,10 +321,10 @@
     <section class="panel" id="help-panel"><h2>Help</h2>
       <div class="help-grid">
         <div><h3>Talking to Misty</h3><ol class="help-list">
-          <li>Wait for the <b>purple</b> light (slow breathing): Misty is waiting.</li>
-          <li>Say <b>"Hello Misty"</b>. Misty answers and the light turns <b>blue</b> (pulsing).</li>
-          <li>Say what you need within about 6 seconds.</li>
-          <li><b>Green</b> means Misty is working. You can still say "Hello Misty", except while it is talking.</li></ol>
+          <li><b>Purple</b> (slow breathing): Misty is resting. Say <b>"Hello Misty"</b> to wake it.</li>
+          <li>Misty answers; when the light is <b>blue</b>, say what you need.</li>
+          <li>Misty stays <b>blue</b> (awake) for 10 minutes after your last command, also while it works, so you can keep talking without "Hello Misty". Say "Misty …" or a clear command; chatter between people, noise and Misty's own voice are ignored.</li>
+          <li>Say "go to sleep" or "that's all" to send it back to purple straight away.</li></ol>
           <h3>Things you can say</h3><ul class="help-list">
           <li>"Tell me a joke / a story / some trivia (about cats)"</li>
           <li>"Remind me to take my medicine in 10 minutes" / "at 3 pm"</li>
@@ -700,17 +700,17 @@
       if (!hub) return;
 
       // ---------- Assistant ----------
-      const LIGHT = { STOPPED: ["#000", "Stopped"], IDLE: ["#7800ff", "Purple: waiting for \"Hello Misty\""], LISTENING: ["#0050ff", "Blue: listening to you"], WORKING: ["#00c83c", "Green: working on a task"] };
+      const LIGHT = { STOPPED: ["#000", "Stopped"], IDLE: ["#7800ff", "Purple: resting, say \"Hello Misty\""], AWAKE: ["#0050ff", "Blue: awake, listening for commands"], GREETING: ["#0050ff", "Blue: answering you"], LISTENING: ["#0050ff", "Blue: listening to you"], WORKING: ["#0050ff", "Blue: working, still listening"] };
       const loadAssistant = async () => {
         const a = await hub.api("/api/v1/assistant");
-        const [colour, text] = LIGHT[a.state] || LIGHT.STOPPED;
+        const [colour, text] = (a.awake && a.state === "IDLE" ? LIGHT.AWAKE : LIGHT[a.state]) || LIGHT.STOPPED;
         const stateTile = el("span");
         const dot = el("i", null, "state-dot");
         dot.style.background = colour;
         stateTile.append(dot, document.createTextNode(text));
         const s = a.statistics || {};
         const tiles = [["Light / state", stateTile], ["Current task", a.current_task ? a.current_task.title : "None"],
-          ["\"Hello Misty\" heard", s.wake_words ?? 0], ["Requests", s.requests ?? 0], ["Tasks done", s.tasks_done ?? 0], ["Interruptions", s.interruptions ?? 0]];
+          ["\"Hello Misty\" heard", s.wake_words ?? 0], ["Awake time left", a.awake ? `${Math.ceil(a.awake_seconds_left / 60)} min` : "resting"], ["Requests", s.requests ?? 0], ["Ignored sounds", Object.values(a.ignored_sounds || {}).reduce((x, y) => x + y, 0)], ["Tasks done", s.tasks_done ?? 0], ["Interruptions", s.interruptions ?? 0]];
         $("assistant-state").replaceChildren(...tiles.map(([k, v]) => { const t = el("div", null, "tile"); const span = el("span"); if (v instanceof Node) span.append(v); else span.textContent = String(v); t.append(el("strong", k), span); return t; }));
       };
 

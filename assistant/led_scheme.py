@@ -10,18 +10,18 @@ Misty II's firmware already uses (owner's list, 2026-12-07):
 
 MistyCare keeps those meanings where they match (blue = listening) and picks
 bright, daytime-visible colours for everything else. No dim white is used.
-While Misty is charging and idle, MistyCare leaves the LED alone so the
-orange charging pulse stays visible. During face training MistyCare also
-leaves the LED alone so Misty's training colours show.
+Misty switches its own blue light on whenever it records, so MistyCare puts
+its colour back right after each recording starts. During face training
+MistyCare leaves the LED alone so Misty's training colours show.
 """
 
 # state: (rgb, second rgb or None, pattern, period_ms, meaning)
 # pattern: SOLID, BREATHE (slow fade between colours) or BLINK.
 SCHEME = {
-    "IDLE": ((120, 0, 255), (30, 0, 70), "BREATHE", 3000, "Waiting for \"Hello Misty\" (purple, slow breathe)"),
-    "LISTENING": ((0, 80, 255), (0, 10, 60), "BREATHE", 900, "Listening to your request (blue pulse, like Misty's own listening light)"),
-    "THINKING": ((0, 220, 220), None, "SOLID", 0, "Thinking: asking the AI (cyan)"),
-    "WORKING": ((0, 200, 60), None, "SOLID", 0, "Doing a task or speaking; still hears \"Hello Misty\" (green)"),
+    "IDLE": ((120, 0, 255), (30, 0, 70), "BREATHE", 3000, "Resting: say \"Hello Misty\" to wake it (purple, slow breathe)"),
+    "LISTENING": ((0, 80, 255), (0, 10, 60), "BREATHE", 900, "Awake: takes commands without \"Hello Misty\", also while doing tasks; rests after 10 quiet minutes (blue pulse)"),
+    "THINKING": ((0, 220, 220), None, "SOLID", 0, "Thinking, only while resting, e.g. a scheduled task (cyan); while awake Misty stays blue"),
+    "WORKING": ((0, 200, 60), None, "SOLID", 0, "Doing a scheduled task while resting (green); while awake Misty stays blue"),
     "REMINDER": ((255, 0, 160), (60, 0, 40), "BREATHE", 1200, "Reminder or health task (magenta pulse)"),
     "PAUSED": ((255, 0, 160), None, "SOLID", 0, "Task paused for something more important (magenta)"),
     "LOW_BATTERY": ((255, 200, 0), (60, 45, 0), "BREATHE", 1500, "Battery low, please charge (yellow pulse)"),

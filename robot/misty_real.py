@@ -182,7 +182,7 @@ class MistyRealRobot(RobotInterface):
     # Microphone (8.6)
     # ------------------------------------------------------------------
 
-    def record_audio(self, seconds, sleep=time.sleep):
+    def record_audio(self, seconds, sleep=time.sleep, on_started=None):
         """Record from Misty's microphone and return the WAV bytes, or None.
 
         The recording is deleted from the robot straight after it is fetched.
@@ -197,6 +197,13 @@ class MistyRealRobot(RobotInterface):
                 # A recording may be stuck from an earlier failure: stop it so the next try works.
                 self._request("POST", "/api/audio/record/stop")
                 return None
+            if on_started is not None:
+                # Misty turns its own blue "recording" light on when recording starts;
+                # put MistyCare's colour back so purple/blue mean what we say.
+                try:
+                    on_started()
+                except Exception:
+                    pass
             try:
                 sleep(seconds)
             finally:

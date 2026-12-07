@@ -136,7 +136,7 @@ def run_tests():
     engine = ReactionEngine(robot, charging_provider=lambda: True)
     robot.led_color = {"red": 1, "green": 2, "blue": 3}
     engine.react("IDLE")
-    assert robot.led_color == {"red": 1, "green": 2, "blue": 3}  # idle on charger: LED untouched
+    assert robot.led_color == {"red": 120, "green": 0, "blue": 255}  # purple shows even on the charger (owner request)
     engine.react("PANIC")
     assert robot.expression == "PANIC" and robot.arms == {"left": -29.0, "right": -29.0}
     print("Reactions passed.")

@@ -22,7 +22,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from assistant import intents
+from assistant import command_filter, intents, led_scheme
 from assistant.reactions import ReactionEngine
 from assistant.tiers import ALERT_MOMENT, ALERT_SPEECH, DETECTION_KIND
 from monitoring.error_handler import handle_error
@@ -32,6 +32,8 @@ from speech.audio_convert import to_mono_pcm16
 logger = setup_logger("MistyCare.Assistant")
 
 WAKE_SECONDS = 4
+AWAKE_CLIP_SECONDS = 5
+AWAKE_MINUTES = 10  # owner request: back to purple after 10 minutes without commands
 REQUEST_SECONDS = 7
 # Misty's text-to-speech starts about a second after the request is accepted;
 # without this allowance the microphone opened while Misty was still talking.
@@ -43,22 +45,21 @@ BATTERY_REMIND_MINUTES = 30
 
 
 class _Transcription:
-    """Transcribe one wake-word clip on a worker thread; result() says if it held the wake phrase."""
+    """Transcribe one clip on a worker thread; result() returns the recognizer's result dict."""
 
     def __init__(self, assistant, recording):
         self._assistant = assistant
         self._recording = recording
-        self._value = False
+        self._value = None
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
     def _run(self):
         try:
             result = self._assistant.recognizer.transcribe_wav(to_mono_pcm16(self._recording))
-            text = result.get("transcript", "") if result.get("success") else ""
-            self._value = bool(self._assistant.is_wake(text))
+            self._value = result if result.get("success") else None
         except Exception:
-            self._value = False
+            self._value = None
 
     def result(self, timeout=10):
         self._thread.join(timeout)
@@ -79,7 +80,10 @@ class MistyAssistant:
         self.movements = movements
         self.motion = motion
         self.is_wake = wake_matcher or is_wake_phrase
-        self.reactions = ReactionEngine(robot, charging_provider=self._is_charging)
+        self.reactions = ReactionEngine(robot, charging_provider=self._is_charging, led_override=self._led_for)
+        self.awake_until = 0.0
+        self.last_spoken, self.last_spoken_at, self.last_question_at = None, None, None
+        self.ignored = {}
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._mono = monotonic or time.monotonic
         self._sleep = sleep or time.sleep
@@ -137,6 +141,9 @@ class MistyAssistant:
             "worker_running": alive,
             "state": self.state if alive else "STOPPED",
             "current_task": self.timeline.current(),
+            "awake": self.is_awake(),
+            "awake_seconds_left": max(0, round(self.awake_until - self._mono())) if self.is_awake() else 0,
+            "ignored_sounds": dict(self.ignored),
             "statistics": dict(self.stats),
         }
 
@@ -153,13 +160,12 @@ class MistyAssistant:
                     pending = None
                     self._sleep(0.3)  # do not hear ourselves
                     continue
-                recording = self.robot.record_audio(WAKE_SECONDS)
-                heard_wake = pending is not None and pending.result()
+                awake = self.is_awake()
+                recording = self._record(AWAKE_CLIP_SECONDS if awake else WAKE_SECONDS)
+                heard = pending.result() if pending is not None else None
                 pending = None
-                if heard_wake:
-                    # The clip just recorded came after the wake phrase; drop it and ask.
-                    self.handle_wake()
-                    continue
+                if heard is not None and self._on_heard(heard):
+                    continue  # acted on it; drop the clip recorded meanwhile
                 if recording:
                     failures = 0
                     pending = _Transcription(self, recording)
@@ -171,6 +177,63 @@ class MistyAssistant:
             except Exception as exc:
                 handle_error("Assistant.Listener", exc)
                 self._sleep(2)
+
+    def _record(self, seconds):
+        """Record a clip; keep MistyCare's light colour while Misty records."""
+        state = self.reactions.led_state or ("LISTENING" if self.is_awake() else "IDLE")
+        try:
+            return self.robot.record_audio(seconds, on_started=lambda: led_scheme.apply(self.robot, state))
+        except TypeError:  # robots without the on_started option
+            return self.robot.record_audio(seconds)
+
+    def is_awake(self):
+        return self._mono() < self.awake_until
+
+    def _wake_up(self):
+        self.awake_until = self._mono() + AWAKE_MINUTES * 60
+
+    def go_to_sleep(self, announce=True):
+        self.awake_until = 0.0
+        if announce:
+            self._say_and_wait("Okay, I'll rest now. Say Hello Misty when you need me.")
+        self._back_to_rest()
+        self._notify("Misty is resting (purple). Say \"Hello Misty\" to wake it.", "INFO")
+
+    def _led_for(self, led_state):
+        """While awake, Misty stays blue (still listening), except for alerts."""
+        if self.is_awake() and led_state in ("IDLE", "THINKING", "WORKING", "REMINDER", "PAUSED"):
+            return "LISTENING"
+        return led_state
+
+    def _on_heard(self, heard):
+        """Handle one transcribed clip. Returns True if Misty acted on it."""
+        text = heard.get("transcript", "")
+        if not self.is_awake():
+            if self.is_wake(text):
+                self.handle_wake()
+                return True
+            return False
+        if self.is_wake(text) and len(text.split()) <= 3:
+            self._wake_up()
+            self.reactions.react("WAKE_GREET")
+            self._say_and_wait("Yes? I'm listening.")
+            self.reactions.react("LISTENING")
+            return True
+        decision, reason = command_filter.classify(
+            text, heard.get("confidence"), heard.get("recognition_status"),
+            self.last_spoken, self.last_spoken_at, self.last_question_at, self._mono())
+        if decision == "IGNORE":
+            self.ignored[reason] = self.ignored.get(reason, 0) + 1
+            return False
+        if decision == "SLEEP":
+            self.go_to_sleep()
+            return True
+        self._wake_up()
+        self.stats["requests"] += 1
+        self.reactions.react("THINKING")
+        self.handle_request(text)
+        self._back_to_rest()
+        return True
 
     def _speaking(self):
         try:
@@ -195,6 +258,7 @@ class MistyAssistant:
     def handle_wake(self):
         """Item 2: greet, ask what to do (blue light), hear the request, plan it."""
         self.stats["wake_words"] += 1
+        self._wake_up()
         current = self.timeline.current()
         self._set_state("GREETING")  # wake-word listening pauses until the request is heard
         self.reactions.react("WAKE_GREET")  # happy face + wave, cyan: "I heard you, I'm answering"
@@ -209,7 +273,7 @@ class MistyAssistant:
         if not request:
             self.stats["not_understood"] += 1
             self.reactions.react("NOT_UNDERSTOOD")
-            self._say_and_wait("Sorry, I didn't catch that. Say Hello Misty to try again.")
+            self._say_and_wait("Sorry, I didn't catch that. I'm still listening.")
             self._back_to_rest()
             return {"handled": False}
         self.stats["requests"] += 1
@@ -292,8 +356,13 @@ class MistyAssistant:
             self._sleep(0.5)
 
     def step(self):
-        """One executor pass: battery, timeline events, task completion."""
+        """One executor pass: battery, timeline events, task completion, sleep timer."""
         self._check_battery()
+        if self.awake_until and self.timeline.current():
+            self.awake_until = max(self.awake_until, self._mono() + AWAKE_MINUTES * 60)
+        if self.awake_until and not self.is_awake() and self.state not in ("GREETING", "LISTENING") \
+                and not self._speaking():
+            self.go_to_sleep()
         if self.state == "LISTENING":
             return  # hold the plan while the user is talking to Misty
         for event, task in self.timeline.tick():
@@ -427,15 +496,22 @@ class MistyAssistant:
     # Helpers
     # ------------------------------------------------------------------
 
+    def _remember_spoken(self, text):
+        self.last_spoken, self.last_spoken_at = text, self._mono()
+        if text.rstrip().endswith("?"):
+            self.last_question_at = self._mono()
+
     def _say(self, text):
         if not text:
             self.busy_until = self._mono()
             return
+        self._remember_spoken(text)
         result = self.speech.speak(text)
         duration = result.get("estimated_duration_seconds", 2.0) if result.get("success") else 0.5
         self.busy_until = self._mono() + duration
 
     def _say_and_wait(self, text):
+        self._remember_spoken(text)
         result = self.speech.speak(text)
         if result.get("success"):
             self._sleep(result.get("estimated_duration_seconds", 1.5) + SPEECH_START_LATENCY)

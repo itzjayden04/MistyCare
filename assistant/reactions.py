@@ -41,10 +41,12 @@ REACTIONS = {
 
 class ReactionEngine:
 
-    def __init__(self, robot, charging_provider=None):
+    def __init__(self, robot, charging_provider=None, led_override=None):
         self.robot = robot
-        self.charging_provider = charging_provider
+        self.charging_provider = charging_provider  # kept for compatibility; no longer hides the LED
+        self.led_override = led_override  # maps an LED state to another (e.g. stay blue while awake)
         self.last = None
+        self.led_state = None
 
     def _charging(self):
         try:
@@ -59,9 +61,10 @@ class ReactionEngine:
         expression, led_state, head, arms = reaction
         ok = True
         calls = [lambda: self.robot.set_expression(expression)]
-        # Leave Misty's orange charging light visible while it rests on the charger.
-        if not (led_state == "IDLE" and self._charging()):
-            calls.append(lambda: led_scheme.apply(self.robot, led_state))
+        if self.led_override is not None:
+            led_state = self.led_override(led_state) or led_state
+        self.led_state = led_state
+        calls.append(lambda: led_scheme.apply(self.robot, led_state))
         if head:
             calls.append(lambda: self.robot.move_head(*head))
         if arms:

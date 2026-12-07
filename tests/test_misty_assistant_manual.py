@@ -136,19 +136,22 @@ def run_tests():
     rec.queue = ["how are you today"]
     result = assistant.handle_wake()
     assert said[0] == "Hi! What can I do for you?"
-    assert LISTENING_LED in robot.led_log  # blue while listening (item 2)
-    # Blue only once the prompt has been spoken and the microphone opens (owner bug report).
-    assert robot.led_log[0] != LISTENING_LED
+    assert LISTENING_LED in robot.led_log  # blue: awake and listening (owner request)
+    assert assistant.is_awake()
     assert result["task"]["kind"] == "CONVERSATION" and result["decision"] == "STARTS_NEXT"
     assistant.step()
     assert companion.chats == [("how are you today", None)]
     assert said[-1] == "Nice to hear from you!" and assistant.state == "WORKING"
-    assert robot.led_color == dict(zip(("red", "green", "blue"), WORKING_LED))  # green while working (item 3)
+    assert robot.led_color == dict(zip(("red", "green", "blue"), LISTENING_LED))  # stays blue while a task runs (still takes commands)
     assert robot.expression == "HAPPY" and robot.head != {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}  # reaction (item 6)
     mono[0] += 10
     assistant.step()
     assert timeline.current() is None and assistant.state == "IDLE"
-    assert robot.led_color == dict(zip(("red", "green", "blue"), IDLE_LED))
+    assert robot.led_color == dict(zip(("red", "green", "blue"), LISTENING_LED))  # still awake: blue
+    mono[0] += 601  # 10 minutes without commands -> purple, needs "Hello Misty" again
+    assistant.step()
+    assert not assistant.is_awake() and robot.led_color == dict(zip(("red", "green", "blue"), IDLE_LED))
+    assert said[-1].startswith("Okay, I'll rest now")
     print("Wake word flow passed.")
 
     # ---------------- still listening while working; plan described ----------------
@@ -257,6 +260,37 @@ def run_tests():
     assert "Hi! What can I do for you?" in said2
     assert timeline2.view()["tasks"][0]["title"] == "Joke"
     assert 7 in clips  # the request clip is longer than the wake clips
+
+    # ---------------- awake session: filters against false commands ----------------
+    from assistant import command_filter as cf
+    C, I, S = "COMMAND", "IGNORE", "SLEEP"
+    assert cf.classify("", status="NO_SPEECH_RECOGNIZED")[0] == I
+    assert cf.classify("tell me a joke", confidence=0.3)[0] == I                      # unclear sound
+    assert cf.classify("the", confidence=0.9) == (I, "filler noise")                  # noise word
+    assert cf.classify("banana", confidence=0.9) == (I, "too short")
+    assert cf.classify("I think the bus comes at five", confidence=0.9) == (I, "not addressed to Misty")
+    assert cf.classify("misty what time is it", confidence=0.9)[0] == C              # says "Misty"
+    assert cf.classify("remind me to call mum in ten minutes", confidence=0.9)[0] == C  # command
+    assert cf.classify("stop", confidence=0.9)[0] == C
+    assert cf.classify("go to sleep", confidence=0.9)[0] == S
+    assert cf.classify("I am fine thank you", confidence=0.9, last_question_at=100, now=110)[0] == C  # answer
+    assert cf.classify("I am fine thank you", confidence=0.9, last_question_at=100, now=160)[0] == I
+    echo = cf.classify("why did the robot cross the road", confidence=0.9,
+                       last_spoken="Why did the robot cross the road? To charge!", last_spoken_at=100, now=105)
+    assert echo == (I, "Misty's own voice")
+
+    assistant3, robot3, rec3, companion3, timeline3, notes3, said3, clock3, mono3 = build()
+    assistant3._wake_up()
+    for heard in ("I think the bus comes at five", "the", "misty tell me a joke"):
+        assistant3._on_heard({"success": True, "transcript": heard, "recognition_status": "TRANSCRIBED"})
+    assert [t["title"] for t in timeline3.view()["tasks"]] == ["Joke"]
+    assert assistant3.ignored == {"not addressed to Misty": 1, "filler noise": 1}
+    assistant3._on_heard({"success": True, "transcript": "that's all thanks", "recognition_status": "TRANSCRIBED"})
+    assert not assistant3.is_awake() and said3[-1].startswith("Okay, I'll rest now")
+    # Asleep: commands without "Hello Misty" are ignored.
+    assert assistant3._on_heard({"success": True, "transcript": "misty tell me a story",
+                                 "recognition_status": "TRANSCRIBED"}) is False
+    print("Awake session and false-command filters passed.")
 
     # ---------------- start refuses without a microphone or a model ----------------
     sim = MistySimulation()
