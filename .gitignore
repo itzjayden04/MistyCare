@@ -35,3 +35,4 @@ Thumbs.db
 
 # Downloaded speech models (large, re-downloadable)
 models/
+.venv_broken_*/
