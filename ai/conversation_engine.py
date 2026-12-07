@@ -52,6 +52,7 @@ class ConversationEngine:
         topic_preference_provider=None,
         clock=None,
         include_situational_context=True,
+        action_guidance_provider=None,
         diagnostics_capacity=100,
     ):
         """
@@ -93,6 +94,7 @@ class ConversationEngine:
         # and is injectable for testing.
         self.clock = clock if callable(clock) else (lambda: datetime.now().astimezone())
         self.include_situational_context = bool(include_situational_context)
+        self.action_guidance_provider = action_guidance_provider if callable(action_guidance_provider) else None
 
         # 2.8: request/response diagnostics (metadata only, never text).
         if (
@@ -488,12 +490,19 @@ class ConversationEngine:
             situation = self._situational_context()
             if situation is not None:
                 context_result["situational_context"] = situation
+            if self.action_guidance_provider is not None:
+                try:
+                    guidance = self.action_guidance_provider()
+                    if guidance:
+                        context_result["action_guidance"] = guidance
+                except Exception:
+                    pass
 
             request_result = self.request_builder.build_request(
                 current_message=current_message,
                 context_payload=context_result
             )
-            optional_keys = ("communication_style", "topic_preferences", "situational_context")
+            optional_keys = ("communication_style", "topic_preferences", "situational_context", "action_guidance")
             if (
                 (not isinstance(request_result, dict) or request_result.get("success") is not True)
                 and any(key in context_result for key in optional_keys)
@@ -572,6 +581,7 @@ class ConversationEngine:
                 "speech_text": processed.get("speech_text") or processed["response"],
                 "truncated": processed.get("truncated", False),
                 "processing_notes": processed.get("notes", []),
+                "action": processed.get("action"),
                 "model": processed.get("model"),
                 "finish_reason": processed.get("finish_reason"),
                 "usage": processed.get("usage"),

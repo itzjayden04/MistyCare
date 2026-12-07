@@ -42,7 +42,7 @@ BATTERY_REMIND_MINUTES = 30
 class MistyAssistant:
 
     def __init__(self, robot, recognizer, speech, timeline, companion=None, notifications=None,
-                 movements=None, wake_matcher=None, clock=None, monotonic=None, sleep=None):
+                 movements=None, wake_matcher=None, clock=None, monotonic=None, sleep=None, motion=None):
         from scripts.talk_to_misty import is_wake_phrase
         self.robot = robot
         self.recognizer = recognizer
@@ -51,6 +51,7 @@ class MistyAssistant:
         self.companion = companion
         self.notifications = notifications
         self.movements = movements
+        self.motion = motion
         self.is_wake = wake_matcher or is_wake_phrase
         self.reactions = ReactionEngine(robot, charging_provider=self._is_charging)
         self._clock = clock or (lambda: datetime.now(timezone.utc))
@@ -284,7 +285,7 @@ class MistyAssistant:
             self.reactions.react("RESUMED")
             self._say(f"Now, back to {task.title.lower()}. {payload['spoken']}")
             return
-        text, moment = None, "SPEAKING"
+        text, moment, action = None, "SPEAKING", None
         try:
             if kind == "CHAT" and self.companion is not None:
                 self.reactions.react("THINKING")
@@ -292,6 +293,7 @@ class MistyAssistant:
                 if result.get("success"):
                     self.conversation_id = result.get("conversation_id")
                     text = result.get("speech_text") or result.get("response")
+                    action = result.get("action")
                 else:
                     text = result.get("fallback_response") or "Sorry, I'm having trouble thinking right now."
             elif kind == "ACTIVITY" and self.companion is not None:
@@ -300,6 +302,7 @@ class MistyAssistant:
                                                         conversation_id=self.conversation_id)
                 text = (result.get("speech_text") or result.get("response")) if result.get("success") \
                     else "Sorry, I couldn't think of one right now."
+                action = result.get("action") if result.get("success") else None
                 moment = "JOKE" if payload["activity"] == "JOKE" else "STORY"
             elif kind == "REMINDER":
                 text, moment = f"Here's your reminder: {payload.get('text', task.title)}.", "REMINDER"
@@ -313,6 +316,13 @@ class MistyAssistant:
                 moment = ALERT_MOMENT.get(task.kind, "ALERT")
             elif kind == "CHARGING":
                 text, moment = payload.get("text", "My battery is low. Please put me on my charger."), "LOW_BATTERY"
+            elif kind == "ROUTINE" and self.motion is not None:
+                check = self.motion.check("dance")
+                if check is None:
+                    threading.Thread(target=self.motion.perform, args=("dance",), daemon=True).start()
+                    text, moment = "Let's dance!", "CELEBRATE"
+                else:
+                    text, moment = f"I'd love to dance, but I can't right now: {check}.", "SAD"
             elif kind == "ROUTINE":
                 started = self.movements.start(payload.get("routine")) if self.movements else {"success": False}
                 text = "Let's dance!" if started.get("success") else \
@@ -326,6 +336,9 @@ class MistyAssistant:
         payload["spoken"] = text
         self.reactions.react(moment)
         self._say(text)
+        if action and self.motion is not None:
+            # Move while talking; the motion controller runs every safety check.
+            threading.Thread(target=self.motion.perform, args=(action,), daemon=True).start()
 
     def raise_detection(self, detection_type, severity, event_id):
         """A safety detection becomes a tier-1 timeline task so Misty reacts at once."""

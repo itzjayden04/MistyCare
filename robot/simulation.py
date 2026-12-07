@@ -40,6 +40,7 @@ class MistySimulation(RobotInterface):
         self.expression = "NEUTRAL"
         self.voice = {"speech_rate": 1.0, "pitch": 1.0, "volume": 80}
         self.head = {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}
+        self.clearance = {"front": 2.0, "back": 2.0}  # simulated free space (metres)
         self.arms = {"left": 90.0, "right": 90.0}
 
         self.velocity = {
@@ -322,6 +323,9 @@ class MistySimulation(RobotInterface):
         self.led_color = {"red": int(rgb[0]), "green": int(rgb[1]), "blue": int(rgb[2])}
         self.led_pattern = pattern
         return True
+
+    def get_clearance(self, direction: str):
+        return self.clearance.get(direction) if self.connected else None
 
     def move_head(self, pitch: float, roll: float, yaw: float) -> bool:
         if not self.connected:

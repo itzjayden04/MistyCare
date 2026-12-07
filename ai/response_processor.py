@@ -129,6 +129,9 @@ class AIResponseProcessor:
                                     "AI provider response must be a string.")
 
             notes = []
+            response, action = self.extract_action(response)
+            if action:
+                notes.append("action_tag_removed")
             response = self.clean_text(response, notes)
             if not response:
                 return self._reject(model, "empty_response",
@@ -164,6 +167,7 @@ class AIResponseProcessor:
                 "usage": self._safe_usage(provider_result.get("usage")),
                 "truncated": truncated,
                 "notes": notes,
+                "action": action,
             }
             self._count("processed")
             if notes:
@@ -227,6 +231,16 @@ class AIResponseProcessor:
         if text != original.strip() and not notes:
             notes.append("whitespace_normalized")
         return text
+
+    _ACTION_TAG = re.compile(r"\[\s*action\s*:\s*([A-Za-z_]{2,30})\s*\]", re.IGNORECASE)
+
+    @classmethod
+    def extract_action(cls, text):
+        """Remove every [action: name] tag; return (text, first action name or None)."""
+        if not isinstance(text, str):
+            return text, None
+        found = cls._ACTION_TAG.findall(text)
+        return cls._ACTION_TAG.sub("", text), (found[0].lower() if found else None)
 
     @staticmethod
     def to_speech_text(text):

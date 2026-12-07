@@ -392,6 +392,9 @@ class AIRequestBuilder:
             system_prompt += self._situational_guidance(
                 context_payload.get("situational_context")
             ) or ""
+            action_guidance = context_payload.get("action_guidance")
+            if isinstance(action_guidance, str) and action_guidance.strip():
+                system_prompt += "\n\nROBOT MOVEMENT (optional):\n- " + action_guidance.strip()[:1500]
 
             # --------------------------------------
             # HISTORY

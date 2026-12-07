@@ -324,6 +324,7 @@ The sequence is the intended order, not a strict dependency graph. 🔷 items mo
 | S4 | Colour indicators on a black & white theme | ✅ browser | Green/amber/red badges, tier colours (red/orange/blue/grey), LED swatches. |
 | S5 | Manual controls in the dashboard | ✅ browser | **Manual control** page: type a request, ask Misty to listen now, make Misty say something, stop speaking, head and arm sliders, LED-state and reaction buttons, safe stop. |
 | | Test | | `tests/test_faces_status_manual.py`; 49 offline tests pass. Not yet tried on the real robot. |
+| S6 | Misty moves by itself, chosen by DeepSeek, without hitting anything | ✅ offline | `assistant/motion.py`. DeepSeek may end a reply with one `[action: …]` tag from a fixed menu (nod, shake head, tilt head, look around, wave, raise arms, shrug, hug pose, turn left/right, come closer, back up, wiggle, dance); the tag is never spoken. Wheel moves need a valid time-of-flight reading of at least 0.5 m in that direction (read from Misty's sensors over its WebSocket), a 10 s gap since the last wheel move, not charging, no active safety alert, and autonomy switched on (`AUTONOMOUS_MOVEMENT`, dashboard toggle). Speed is capped at 20 %, each step is at most 1.2 s, and every move ends in a stop. Misty's bump and drop-off sensors still apply. `tests/test_motion_manual.py`. Not yet tried on the real robot. |
 
 # Codex work audit (2026-12-01)
 

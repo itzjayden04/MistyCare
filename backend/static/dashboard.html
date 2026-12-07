@@ -299,6 +299,11 @@
         <label>Right arm (up ↔ down)<input name="right" type="range" min="-29" max="90" value="90"></label>
         <div><button type="submit">Move arms</button></div>
       </form>
+      <h3>Moves</h3>
+      <p class="subtle">Misty also picks these by itself while talking (chosen by DeepSeek). Wheel moves need at least 50 cm of free space, measured by Misty's distance sensors, and never run while charging or during an alert.</p>
+      <label><span><input id="mc-autonomy" type="checkbox" style="width:auto"> Let Misty move by itself</span></label>
+      <div id="mc-action-buttons" class="led-buttons" style="margin-top:8px"></div>
+      <p id="mc-action-log" class="subtle"></p>
       <h3>LED states</h3><div id="mc-led-buttons" class="led-buttons"></div>
       <h3>Reactions</h3><div id="mc-reaction-buttons" class="led-buttons"></div>
       <div style="margin-top:12px"><button type="button" id="mc-safe-stop" class="danger">Safe stop</button></div>
@@ -835,7 +840,15 @@
         $("mc-led-buttons").replaceChildren(...help.leds.mistycare.map((l) => { const b = el("button", null, "secondary"); b.type = "button"; b.append(swatch(l.rgb), document.createTextNode(` ${l.state.toLowerCase().replace("_", " ")}`)); b.addEventListener("click", () => run(() => post("/api/v1/robot/led-state", { state: l.state }), `LED: ${l.state.toLowerCase()}`)); return b; }));
         $("mc-reaction-buttons").replaceChildren(...help.reactions.map((m) => { const b = el("button", m.toLowerCase().replaceAll("_", " "), "secondary"); b.type = "button"; b.addEventListener("click", () => run(() => post("/api/v1/robot/reaction", { moment: m }), `Reaction: ${m.toLowerCase()}`)); return b; }));
       };
-      window.addEventListener("mistycare:connected", () => { loadHelp().catch((e) => hub.notice(e.message, true)); loadFaces(); });
+      const loadMotion = async () => {
+        const m = await hub.api("/api/v1/robot/autonomy");
+        $("mc-autonomy").checked = !!m.enabled;
+        $("mc-action-buttons").replaceChildren(...m.actions.map((name) => { const b = el("button", name.replaceAll("_", " "), "secondary"); b.type = "button"; b.addEventListener("click", () => run(async () => { await post("/api/v1/robot/action", { action: name }); await loadMotion(); }, `Move: ${name.replaceAll("_", " ")}`)); return b; }));
+        const last = (m.recent || []).slice(-1)[0];
+        $("mc-action-log").textContent = last ? `Last move: ${last.action.replaceAll("_", " ")} - ${last.done ? "done" : "skipped (" + last.reason + ")"}` : "";
+      };
+      $("mc-autonomy").addEventListener("change", (e) => run(async () => { await post("/api/v1/robot/autonomy", { enabled: e.target.checked }, "PUT"); await loadMotion(); }, e.target.checked ? "Misty may move by itself." : "Self-movement off (gestures still allowed)."));
+      window.addEventListener("mistycare:connected", () => { loadHelp().catch((e) => hub.notice(e.message, true)); loadFaces(); loadMotion().catch(() => {}); });
       window.addEventListener("mistycare:refresh", loadFaces);
       window.addEventListener("mistycare:disconnected", () => { for (const id of ["faces-list", "help-leds", "help-native", "help-tiers", "mc-led-buttons", "mc-reaction-buttons"]) $(id).replaceChildren(el("p", "Disconnected.", "empty")); });
     })();

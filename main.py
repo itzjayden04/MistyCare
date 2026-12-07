@@ -17,6 +17,7 @@ from robot.misty_real import MistyRealRobot
 from assistant.misty_assistant import MistyAssistant
 from assistant.announcer import Announcer
 from assistant.faces import FaceService
+from assistant.motion import MotionController
 from assistant.notifications import NotificationCenter
 from assistant.task_store import TaskStore
 from assistant.timeline import TaskTimeline
@@ -446,10 +447,18 @@ class MistyCareApplication:
             companion=companion_service, notifications=notifications, movements=movement_service,
         )
         notifications.announcer = Announcer(speech_output, assistant.reactions)
+        motion = MotionController(
+            self.robot, enabled=Config.AUTONOMOUS_MOVEMENT,
+            charging_provider=assistant._is_charging,
+            alert_provider=lambda: (timeline.current() or {}).get("tier") == 1,
+            notifications=notifications,
+        )
+        assistant.motion = motion
+        self.conversation_engine.action_guidance_provider = motion.prompt_guidance
         faces = FaceService(self.robot, notifications=notifications,
                             detection_pipeline=self.services.get("detection_pipeline"))
         self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant,
-                              "faces": faces, "announcer": notifications.announcer})
+                              "faces": faces, "announcer": notifications.announcer, "motion": motion})
         if robot_mode == "REAL" and Config.ASSISTANT_ENABLED:
             started = assistant.start()
             if not started.get("success"):

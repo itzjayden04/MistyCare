@@ -124,6 +124,9 @@ class Config:
     RETENTION_IMPORTANT_DAYS = int(os.getenv("RETENTION_IMPORTANT_DAYS", "180"))
     RETENTION_EVERYDAY_DAYS = int(os.getenv("RETENTION_EVERYDAY_DAYS", "30"))
 
+    # DeepSeek may choose safe, pre-defined moves (wheels only after a clear distance reading).
+    AUTONOMOUS_MOVEMENT = os.getenv("AUTONOMOUS_MOVEMENT", "true").strip().lower() != "false"
+
     # Always-on "Hello Misty" assistant (real robot only).
     ASSISTANT_ENABLED = os.getenv("ASSISTANT_ENABLED", "true").strip().lower() != "false"
 

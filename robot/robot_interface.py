@@ -80,6 +80,10 @@ class RobotInterface(ABC):
         """Animated LED (BREATHE / BLINK) when the backend supports it."""
         return False
 
+    def get_clearance(self, direction: str):
+        """Free distance in metres in front ("front") or behind ("back"), or None if unknown."""
+        return None
+
     def move_head(self, pitch: float, roll: float, yaw: float) -> bool:
         """Move the head when the backend supports it (values are clamped)."""
         return False

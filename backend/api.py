@@ -430,6 +430,14 @@ class FaceRecognitionRequest(APIRequest):
     enabled: bool
 
 
+class AutonomyRequest(APIRequest):
+    enabled: bool
+
+
+class ActionRequest(APIRequest):
+    action: str = Field(pattern=r"^[a-z_]{2,30}$")
+
+
 class ModuleControlRequest(APIRequest):
     action: Literal["start", "stop"]
 
@@ -722,6 +730,22 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
             raise HTTPException(status_code=409, detail="Listening needs the real Misty (ROBOT_MODE=REAL).")
         _threading.Thread(target=assistant.handle_wake, daemon=True).start()
         return {"success": True, "message": "Misty is asking what you need."}
+
+    @app.get("/api/v1/robot/autonomy", dependencies=[Depends(require_access_token)])
+    def get_autonomy(request: Request):
+        return {"success": True, **_component(request, "motion").get_status()}
+
+    @app.put("/api/v1/robot/autonomy", dependencies=[Depends(require_admin)])
+    def set_autonomy(payload: AutonomyRequest, request: Request):
+        return _component(request, "motion").set_enabled(payload.enabled)
+
+    @app.post("/api/v1/robot/action", dependencies=[Depends(require_admin)])
+    def run_robot_action(payload: ActionRequest, request: Request):
+        """Run one safe move from the menu; the same safety checks as DeepSeek's choices apply."""
+        result = _component(request, "motion").perform(payload.action)
+        if not result.get("success"):
+            raise HTTPException(status_code=409, detail=f"Move not done: {result.get('reason')}.")
+        return result
 
     @app.get("/api/v1/faces", dependencies=[Depends(require_access_token)])
     def list_faces(request: Request):

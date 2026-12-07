@@ -256,6 +256,43 @@ class MistyRealRobot(RobotInterface):
         path = "/api/faces/recognition/start" if enabled else "/api/faces/recognition/stop"
         return self.connected and self._ok("POST", path)
 
+    TOF_POSITIONS = {"front": {"Center", "Left", "Right"}, "back": {"Back"}}
+
+    def get_clearance(self, direction, timeout=2.0, connect=None):
+        """Shortest valid time-of-flight distance (metres) in that direction, or None."""
+        positions = self.TOF_POSITIONS.get(direction)
+        if not self.connected or positions is None:
+            return None
+        import json as _json
+        if connect is None:
+            from websockets.sync.client import connect
+        readings, deadline = {}, time.monotonic() + timeout
+        try:
+            with connect(self.pubsub_url, open_timeout=3) as socket:
+                socket.send(_json.dumps({"Operation": "subscribe", "Type": "TimeOfFlight",
+                                         "DebounceMs": 100, "EventName": "MistyCareClearance"}))
+                while time.monotonic() < deadline and set(readings) != positions:
+                    try:
+                        raw = socket.recv(timeout=max(0.1, deadline - time.monotonic()))
+                    except TimeoutError:
+                        break
+                    try:
+                        message = _json.loads(raw).get("message")
+                    except (ValueError, AttributeError):
+                        continue
+                    if not isinstance(message, dict):
+                        continue
+                    position = message.get("sensorPosition")
+                    distance = message.get("distanceInMeters")
+                    if position in positions and message.get("status", 0) == 0 \
+                            and isinstance(distance, (int, float)) and distance > 0:
+                        readings[position] = float(distance)
+                socket.send(_json.dumps({"Operation": "unsubscribe", "EventName": "MistyCareClearance"}))
+        except Exception:
+            self.last_error = "ClearanceUnavailable"
+            return None
+        return min(readings.values()) if readings else None
+
     @property
     def pubsub_url(self):
         return self.base_url.replace("http://", "ws://", 1) + "/pubsub"
