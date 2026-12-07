@@ -48,6 +48,13 @@ def main():
             time.sleep(1.2)
             results.append(step("stop speaking", robot.stop_speaking()))
         elif stage == "listen":
+            try:  # Misty can only record one thing at a time.
+                import requests as _requests
+                if _requests.get("http://127.0.0.1:8000/health", timeout=1).ok:
+                    raise SystemExit("MistyCare is running and already using Misty's microphone. "
+                                     "Stop it (Ctrl+C in its terminal) and run this check again.")
+            except _requests.RequestException:
+                pass
             from speech import SpeechToTextService
             from speech.audio_convert import to_mono_pcm16
             stt = SpeechToTextService(Config.SPEECH_MODEL_PATH or None)
