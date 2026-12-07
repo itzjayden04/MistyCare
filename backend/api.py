@@ -657,6 +657,15 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
             headers={"Cache-Control": "no-store"},
         )
 
+    @app.get("/dashboard/logo", include_in_schema=False)
+    def dashboard_logo():
+        """Serve the owner's Misty logo if one is placed in backend/static (misty-logo.png/.svg/.jpg)."""
+        static = Path(__file__).parent / "static"
+        for name in ("misty-logo.svg", "misty-logo.png", "misty-logo.jpg"):
+            if (static / name).is_file():
+                return FileResponse(static / name, headers={"Cache-Control": "no-store"})
+        raise HTTPException(status_code=404, detail="No logo file.")
+
     @app.get("/api/v1/status", dependencies=[Depends(require_access_token)])
     def get_status(request: Request):
         runtime_app = request.app.state.runtime

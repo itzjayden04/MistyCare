@@ -64,7 +64,7 @@ def run_tests():
     print(f"{len(calls)} distinct API paths referenced")
     missing = sorted(path for path in calls if not any(p.match(path) for p in routes))
     assert not missing, f"Dashboard calls unknown API paths: {missing}"
-    for needed in ("/api/v1/robot", "/api/v1/ai/diagnostics", "/api/v1/system/modules", "/api/v1/settings",
+    for needed in ("/api/v1/timeline", "/api/v1/notifications", "/api/v1/assistant", "/api/v1/robot", "/api/v1/ai/diagnostics", "/api/v1/system/modules", "/api/v1/settings",
                    "/api/v1/system/api-audit", "/api/v1/safety/detections/status", "/api/v1/reminders/adherence"):
         assert needed in calls, needed
     print("API references passed.")
@@ -74,7 +74,7 @@ def run_tests():
     # ------------------------------------------
     print("\n[2] JavaScript...")
     scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
-    assert len(scripts) == 2
+    assert len(scripts) == 3  # page, control centre, app shell
     node = shutil.which("node")
     if node:
         for index, script in enumerate(scripts):
@@ -86,10 +86,10 @@ def run_tests():
         print("Node syntax check passed.")
     else:
         print("Node.js not installed; syntax check skipped.")
-    control_centre = scripts[1]
-    assert "innerHTML" not in control_centre  # dynamic values only via textContent
+    for added in scripts[1:]:
+        assert "innerHTML" not in added  # dynamic values only via textContent
     assert "localStorage" not in html and "sessionStorage.setItem(\"token" not in html  # token never stored
-    assert "bearerToken" not in control_centre  # control centre never sees the token
+    assert all("bearerToken" not in added for added in scripts[1:])  # control centre never sees the token
     print("JavaScript passed.")
 
     # ------------------------------------------
