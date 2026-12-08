@@ -385,18 +385,26 @@ class MistyRealRobot(RobotInterface):
     # State monitoring (8.7)
     # ------------------------------------------------------------------
 
-    def get_battery(self):
+    BATTERY_CACHE_S = 30  # the dashboard asks often; Misty's web server is easily overloaded
+
+    def get_battery(self, max_age=None):
+        max_age = self.BATTERY_CACHE_S if max_age is None else max_age
+        cached = getattr(self, "_battery", None)
+        if cached and time.monotonic() - cached[0] <= max_age:
+            return cached[1]
         battery = self._request("GET", "/api/battery") if self.connected else None
         if not isinstance(battery, dict):
-            return None
+            return cached[1] if cached and time.monotonic() - cached[0] <= 600 else None
         percent = battery.get("chargePercent")
-        return {
+        result = {
             "charge_percent": round(percent * 100) if isinstance(percent, (int, float)) else None,
             "is_charging": battery.get("isCharging"),
             "state": battery.get("state"),
             "health_percent": round(battery["healthPercent"] * 100)
             if isinstance(battery.get("healthPercent"), (int, float)) else None,
         }
+        self._battery = (time.monotonic(), result)
+        return result
 
     def get_status(self) -> dict:
         return {

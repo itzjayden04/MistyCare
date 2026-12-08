@@ -499,7 +499,7 @@ class MistyCareApplication:
                 message="Camera checks for falls, lying still and mood (pictures are never saved)."
                 if started.get("success") else started.get("error", "Camera analysis unavailable."))
         if robot_mode == "REAL" and Config.PET_BEHAVIOUR:
-            pet.start_patrol(assistant.patrol_allowed)  # roams only when patrol mode is on
+            pet.start_patrol(assistant.patrol_allowed, waiting_for=assistant.patrol_waiting_for)  # roams only when patrol mode is on
         self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant,
                               "faces": faces, "announcer": notifications.announcer, "motion": motion,
                               "pet": pet})

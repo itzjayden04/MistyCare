@@ -115,18 +115,34 @@ def run_tests():
     assert VisionService(NoCamera()).start()["success"] is False
 
     class Camera:
-        def take_picture(self):
+        calls = 0
+
+        def take_picture(self, width=640, height=480):
+            Camera.calls += 1
+            assert (width, height) == (320, 240)  # small pictures keep Misty responsive
             return None
 
-    service = VisionService(Camera(), models_factory=lambda: None)
+    now = [0.0]
+    service = VisionService(Camera(), models_factory=lambda: None, clock=lambda: now[0])
     assert service.step() is None and service.error == "No picture from Misty's camera."
+    assert service.step() is None and Camera.calls == 1  # backs off 10 s after a failed picture
+    for _ in range(4):
+        now[0] += 11
+        service.step()
+    assert Camera.calls == 5
+    now[0] += 11
+    service.step()
+    assert Camera.calls == 5  # 5 failures in a row: waits a full minute
+    now[0] += 50
+    service.step()
+    assert Camera.calls == 6
 
     class Models:
         def analyse(self, jpeg):
             return {"pose": {"torso_angle": 3, "torso_y": 0.4, "confidence": 0.9}, "emotion": None}
 
     class Camera2:
-        def take_picture(self):
+        def take_picture(self, width=640, height=480):
             return b"jpeg"
 
     service = VisionService(Camera2(), models_factory=Models)

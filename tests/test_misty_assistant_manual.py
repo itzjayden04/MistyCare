@@ -358,6 +358,52 @@ def run_tests():
     finally:
         _module.threading.Thread = original_thread
     print("Pet behaviour in the assistant passed.")
+
+    # Patrol gate (2026-12-08 fix: patrol mode was on but Misty never roamed).
+    assistant, robot, rec, companion, timeline, notes, said, clock, mono = build()
+    sensors = SimulatedSensors()
+    motion = MotionController(robot, enabled=True, sleep=lambda s: None)
+    assistant.motion = motion
+    assistant.pet = PetBehaviour(robot, sensors, motion=motion, say=lambda t: None, sleep=lambda s: None)
+
+    class Alive:
+        def is_alive(self):
+            return True
+
+    assistant._threads = [Alive()]
+    assistant.state = "IDLE"  # resting after start()
+    assistant.awake_until = 0
+    assistant._battery_cache = None  # Misty didn't answer the battery question: still roam
+    assert assistant.patrol_allowed() is True
+    assistant._battery_cache = {"charge_percent": None, "is_charging": False}
+    assert assistant.patrol_allowed() is True
+    assistant._battery_cache = {"charge_percent": 10, "is_charging": False}
+    assert assistant.patrol_allowed() is False  # known low battery
+    assistant._battery_cache = {"charge_percent": 80, "is_charging": True}
+    assert assistant.patrol_allowed() is False  # on the charger
+    assert assistant.patrol_waiting_for() == "Misty is on its charger"
+    assistant.awake_until = mono[0] + 125
+    assert assistant.patrol_waiting_for().startswith("Misty is awake") and "2 min 5 s" in assistant.patrol_waiting_for()
+    assistant.awake_until = 0
+    pet_status = assistant.pet
+    pet_status.start_patrol(lambda: False, interval=60, waiting_for=assistant.patrol_waiting_for)
+    assert pet_status.get_status()["patrol_waiting_for"] == "Misty is on its charger"
+    pet_status.stop_patrol()
+    # Battery pushed by Misty's sensor feed is used first, without asking Misty's web server.
+    import time as _time
+    sensors.battery = {"charge_percent": 55, "is_charging": False, "time": _time.monotonic()}
+    robot.battery = {"charge_percent": 99, "is_charging": False}
+    assert assistant._battery() == {"charge_percent": 55, "is_charging": False}
+    sensors.battery["time"] -= 600  # stale feed reading -> ask Misty
+    assert assistant._battery()["charge_percent"] == 99
+    # A failed battery read is retried after 30 s, not 5 minutes.
+    robot.get_battery = lambda: None
+    sensors.battery = None
+    assistant._last_battery_check = -1e9
+    assistant._check_battery()
+    first = assistant._last_battery_check
+    assert assistant._battery_cache is None and mono[0] - first >= 270
+    print("Patrol gate passed.")
     print("ALL ASSISTANT TESTS PASSED.")
 
 

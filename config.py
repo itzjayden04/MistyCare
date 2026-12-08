@@ -141,7 +141,7 @@ class Config:
     FACE_RECOGNITION_AT_START = os.getenv("FACE_RECOGNITION_AT_START", "true").strip().lower() != "false"
     # Camera safety and mood (falls, lying still, mood) - offline models in models/vision.
     VISION_ENABLED = os.getenv("VISION_ENABLED", "true").strip().lower() != "false"
-    VISION_INTERVAL_S = float(os.getenv("VISION_INTERVAL_S", "1.0") or 1.0)
+    VISION_INTERVAL_S = float(os.getenv("VISION_INTERVAL_S", "2.5") or 2.5)
     VISION_MODEL_DIR = os.getenv("VISION_MODEL_DIR", "models/vision")
     # Which speech-direction reading means "straight ahead", and the turn direction.
     # Calibrate with: python -m tests.hardware_misty_manual doa

@@ -268,23 +268,24 @@ class MistyAssistant:
         self.reactions.react("WAKE_GREET")  # happy face + wave, cyan: "I heard you, I'm answering"
         prompt = (f"Yes? I'm working on {current['title'].lower()}. What do you need?"
                   if current else "Hi! What can I do for you?")
-        self._say_and_wait(prompt)
-        # Blue only now, exactly when the microphone opens.
-        self._set_state("LISTENING")
-        self.reactions.react("LISTENING")
-        request = self._hear(REQUEST_SECONDS)
-        self.reactions.react("THINKING")
-        if not request:
-            self.stats["not_understood"] += 1
-            self.reactions.react("NOT_UNDERSTOOD")
-            self._say_and_wait("Sorry, I didn't catch that. I'm still listening.")
+        try:
+            self._say_and_wait(prompt)
+            # Blue only now, exactly when the microphone opens.
+            self._set_state("LISTENING")
+            self.reactions.react("LISTENING")
+            request = self._hear(REQUEST_SECONDS)
+            self.reactions.react("THINKING")
+            if not request:
+                self.stats["not_understood"] += 1
+                self.reactions.react("NOT_UNDERSTOOD")
+                self._say_and_wait("Sorry, I didn't catch that. I'm still listening.")
+                return {"handled": False}
+            self.stats["requests"] += 1
+            self.reactions.react("THINKING")
+            return self.handle_request(request)
+        finally:
+            # Always back to rest, even if a request failed, or patrol would wait forever.
             self._back_to_rest()
-            return {"handled": False}
-        self.stats["requests"] += 1
-        self.reactions.react("THINKING")
-        result = self.handle_request(request)
-        self._back_to_rest()
-        return result
 
     def handle_request(self, request):
         """Turn a request into a control action or a timeline task."""
@@ -550,14 +551,29 @@ class MistyAssistant:
 
     def patrol_allowed(self):
         """Patrol mode roams only while Misty rests (purple), idle, healthy and off its charger."""
-        if self.motion is None or not self.motion.enabled or not any(t.is_alive() for t in self._threads):
-            return False
-        if self.is_awake() or self.state != "IDLE" or self.timeline.current() or self._speaking():
-            return False
+        return self.patrol_waiting_for() is None
+
+    def patrol_waiting_for(self):
+        """Why patrol mode isn't roaming right now (shown on the dashboard), or None."""
+        if self.motion is None or not self.motion.enabled:
+            return "patrol mode is off"
+        if not any(t.is_alive() for t in self._threads):
+            return "the assistant isn't running"
+        if self.is_awake():
+            left = max(0, round(self.awake_until - self._mono()))
+            return f"Misty is awake after \"Hello Misty\" (rests in {left // 60} min {left % 60} s)"
+        if self.timeline.current():
+            return "Misty is doing a task"
+        if self.state != "IDLE" or self._speaking():
+            return "Misty is talking or listening"
         battery = getattr(self, "_battery_cache", None)
-        if not battery or battery.get("is_charging") or battery.get("charge_percent") is None:
-            return False
-        return battery["charge_percent"] >= LOW_BATTERY
+        if battery and battery.get("is_charging"):
+            return "Misty is on its charger"
+        # Unknown battery (Misty didn't answer) doesn't block roaming; a known low level does.
+        level = battery.get("charge_percent") if battery else None
+        if level is not None and level < LOW_BATTERY:
+            return f"battery is low ({level}%)"
+        return None
 
     def raise_detection(self, detection_type, severity, event_id):
         """A safety detection becomes a tier-1 timeline task so Misty reacts at once."""
@@ -577,6 +593,10 @@ class MistyAssistant:
         return bool(battery and battery.get("is_charging"))
 
     def _battery(self):
+        live = getattr(getattr(self.pet, "sensors", None), "battery", None)  # pushed by Misty, no request
+        if isinstance(live, dict) and live.get("charge_percent") is not None and \
+                time.monotonic() - live.get("time", -1e9) <= 120:
+            return {"charge_percent": live["charge_percent"], "is_charging": live["is_charging"]}
         getter = getattr(self.robot, "get_battery", None)
         try:
             return getter() if callable(getter) else None
@@ -589,6 +609,8 @@ class MistyAssistant:
         self._last_battery_check = self._mono()
         battery = self._battery()
         self._battery_cache = battery
+        if battery is None:
+            self._last_battery_check -= BATTERY_CHECK_SECONDS - 30  # retry in 30 s, not 5 minutes
         if not battery or battery.get("charge_percent") is None or battery.get("is_charging"):
             return
         level = battery["charge_percent"]

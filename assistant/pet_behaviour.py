@@ -355,8 +355,12 @@ class PetBehaviour:
     # Patrol mode: roam the room like a pet (only while resting and idle)
     # ------------------------------------------------------------------
 
-    def start_patrol(self, gate, interval=0.4):
-        """Background loop; ``gate()`` says whether roaming is allowed right now."""
+    def start_patrol(self, gate, interval=0.4, waiting_for=None):
+        """Background loop; ``gate()`` says whether roaming is allowed right now.
+
+        ``waiting_for()`` (optional) explains on the dashboard why Misty isn't roaming.
+        """
+        self._waiting_for = waiting_for
         if self._patrol_thread is not None and self._patrol_thread.is_alive():
             return
         self._patrol_stop.clear()
@@ -385,6 +389,23 @@ class PetBehaviour:
     def stop_patrol(self):
         self._patrol_stop.set()
         self.pause_patrol()
+
+    def _patrol_waiting(self):
+        """Why patrol isn't moving Misty right now, or None while it roams."""
+        if not self.enabled:
+            return "pet behaviour is off"
+        provider = getattr(self, "_waiting_for", None)
+        try:
+            reason = provider() if provider else None
+        except Exception:
+            reason = "unknown"
+        if reason:
+            return reason
+        if self.sensors is not None and self.sensors.clearance("front") is None:
+            return "no distance readings from Misty yet"
+        if self._phase == "REST" and self._mono() < self._phase_until:
+            return f"resting between wanders ({round(self._phase_until - self._mono())} s)"
+        return None
 
     @staticmethod
     def _safe_gate(gate):
@@ -644,6 +665,7 @@ class PetBehaviour:
         return {"module": "PetBehaviour", "enabled": self.enabled, "mode": self.mode,
                 "sensors": health() if callable(health) else {"connected": True, "live": ["simulation"]},
                 "patrol_phase": self._phase, "patrol_running": bool(self._patrol_thread and self._patrol_thread.is_alive()),
+                "patrol_waiting_for": self._patrol_waiting(),
                 "sensor_feed": bool(getattr(self.sensors, "connected", False)), "recent": self.log[-8:]}
 
 

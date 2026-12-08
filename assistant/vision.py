@@ -142,6 +142,7 @@ class VisionService:
         self._upright_y = 0.0
         self._lying_since = None
         self._fall_reported_at = -1e9
+        self._failures, self._backoff_until = 0, -1e9
         self._sent = {"UPSET": -1e9, "HAPPY": -1e9, "LYING_STILL": -1e9}
 
     # ------------------------------------------------------------------
@@ -182,10 +183,16 @@ class VisionService:
 
     def step(self):
         """Take one picture and analyse it."""
-        jpeg = self.robot.take_picture()
+        if self._clock() < self._backoff_until:
+            return None
+        jpeg = self.robot.take_picture(width=320, height=240)  # enough for pose/faces at 1-3 m, far lighter for Misty
         if not jpeg:
             self.error = "No picture from Misty's camera."
+            self._failures += 1
+            # Don't hammer a busy robot: 10 s pause, 60 s after 5 failures in a row.
+            self._backoff_until = self._clock() + (60 if self._failures >= 5 else 10)
             return None
+        self._failures = 0
         analysis = self._load().analyse(jpeg)
         if analysis is None:
             self.error = "Picture could not be decoded."

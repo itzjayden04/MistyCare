@@ -869,7 +869,7 @@
         const p = await hub.api("/api/v1/robot/pet");
         $("mc-pet-buttons").replaceChildren(...PET.map(([name, label]) => { const b = el("button", label, "secondary"); b.type = "button"; b.addEventListener("click", () => run(async () => { await post("/api/v1/robot/pet/behaviour", { action: name }); await loadPet(); }, `Pet: ${label}`)); return b; }));
         const last = (p.recent || []).slice(-1)[0];
-        $("mc-pet-log").textContent = `Now: ${p.mode.toLowerCase()}${p.patrol_running ? ", patrol " + p.patrol_phase.toLowerCase() : ""}${p.sensor_feed ? "" : " (sensor feed not connected)"}${last ? " - last: " + last : ""}`;
+        $("mc-pet-log").textContent = `Now: ${p.mode.toLowerCase()}${p.patrol_running ? (p.patrol_waiting_for ? ", patrol waiting: " + p.patrol_waiting_for : ", patrol " + p.patrol_phase.toLowerCase()) : ""}${p.sensor_feed ? "" : " (sensor feed not connected)"}${last ? " - last: " + last : ""}`;
         hub.api("/api/v1/vision").then((v) => {
           $("mc-vision").checked = !!v.enabled;
           const last = v.last || {};
