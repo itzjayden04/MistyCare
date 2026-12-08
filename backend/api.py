@@ -752,6 +752,18 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     def set_autonomy(payload: AutonomyRequest, request: Request):
         return _component(request, "motion").set_enabled(payload.enabled)
 
+    @app.get("/api/v1/vision", dependencies=[Depends(require_access_token)])
+    def get_vision(request: Request):
+        return {"success": True, **_component(request, "vision").get_status()}
+
+    @app.put("/api/v1/vision", dependencies=[Depends(require_admin)])
+    def set_vision(payload: AutonomyRequest, request: Request):
+        vision = _component(request, "vision")
+        vision.enabled = payload.enabled
+        if payload.enabled:
+            vision.start()
+        return {"success": True, "enabled": vision.enabled}
+
     @app.put("/api/v1/robot/speed", dependencies=[Depends(require_admin)])
     def set_motion_speed(payload: SpeedRequest, request: Request):
         """Self-movement speed, 0.2 (turtle) .. 1.0 (rabbit), within the robot's speed cap."""

@@ -438,6 +438,10 @@ class MistyAssistant:
                     self.pet.cancel()
                 text = ALERT_SPEECH.get(task.kind, ALERT_SPEECH["SAFETY"])
                 moment = ALERT_MOMENT.get(task.kind, "ALERT")
+            elif kind == "CHECK_IN":
+                # The camera noticed something (looks upset, lying still): ask, then listen.
+                text, moment = payload.get("text"), payload.get("moment", "WORRIED")
+                self._wake_up()
             elif kind == "CHARGING":
                 text, moment = payload.get("text", "My battery is low. Please put me on my charger."), "LOW_BATTERY"
             elif kind == "MOVE" and self.motion is not None:
@@ -520,6 +524,29 @@ class MistyAssistant:
         except Exception as exc:
             handle_error("Assistant.Pet", exc)
             return False
+
+    CHECK_IN_TEXT = {
+        "UPSET": "You look a little down. I'm here if you want to talk. Are you okay?",
+        "LYING_STILL": "I see you've been lying down for a while. Are you just resting, or do you need help?",
+    }
+
+    def handle_mood(self, kind):
+        """Camera mood/posture cue -> a gentle check-in (tier 2) or a smile back."""
+        if kind == "HAPPY":
+            if self.state == "IDLE" and not self._speaking():
+                self.reactions.react("JOKE")  # smile back, playful arms
+            return None
+        text = self.CHECK_IN_TEXT.get(kind)
+        if text is None:
+            return None
+        added = self.timeline.add("Check on you", kind="WELLBEING_CHECK", duration_minutes=1,
+                                  payload={"type": "CHECK_IN", "text": text, "cue": kind})
+        self._notify(f"Camera: {'looks upset' if kind == 'UPSET' else 'lying still for a while'} - Misty is checking in.",
+                     "INFO", "SAFETY")
+        return added.get("task")
+
+    def is_busy_listening(self):
+        return self.state in ("GREETING", "LISTENING") or self._speaking()
 
     def patrol_allowed(self):
         """Patrol mode roams only while Misty rests (purple), idle, healthy and off its charger."""

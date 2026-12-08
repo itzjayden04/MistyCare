@@ -272,6 +272,21 @@ class MistyRealRobot(RobotInterface):
         path = "/api/faces/recognition/start" if enabled else "/api/faces/recognition/stop"
         return self.connected and self._ok("POST", path)
 
+    def take_picture(self, width=640, height=480):
+        """One JPEG from Misty's RGB camera, as bytes (kept in memory only; never saved by MistyCare)."""
+        if not self.connected:
+            return None
+        import base64 as _b64
+        result = self._request("GET", f"/api/cameras/rgb?Base64=true&Width={int(width)}&Height={int(height)}"
+                                      "&FileName=mistycare_vision&DisplayOnScreen=false&OverwriteExisting=true")
+        data = result.get("base64") if isinstance(result, dict) else None
+        if not isinstance(data, str) or not data:
+            return None
+        try:
+            return _b64.b64decode(data)
+        except (ValueError, TypeError):
+            return None
+
     def set_face_detection(self, enabled):
         """Where faces are (bearing/elevation) without identifying anyone."""
         path = "/api/faces/detection/start" if enabled else "/api/faces/detection/stop"

@@ -368,7 +368,19 @@ The sequence is the intended order, not a strict dependency graph. 🔷 items mo
 | A5 | Bumpers | ✅ offline | Any bump: stop at once, end roaming/follow/approach (rest 60 s), "Oops! Sorry.", then ease 0.5 s away if that side is clear. Misty's own hazard stop still applies. |
 | A6 | Hazard system, battery | ✅ offline | Misty's hazard state (drive stopped, which bumper/distance sensor) and battery charge are read live. |
 | A7 | Dashboard | ✅ offline | **Manual control → Sensors (always on)**: one badge per stream (live / waiting / last seen). The old Safety-page "Patrol plan (simulation)" now points to Patrol mode. |
-| | Test | | `tests/test_pet_behaviour_manual.py` (feed parsing, touch, bump), `tests/test_faces_status_manual.py` (quiet start, restart after training, detection call); 51 offline tests pass. Camera safety detection (falls, fire, posture) still waits for the owner's OK to download the vision models. |
+| | Test | | `tests/test_pet_behaviour_manual.py` (feed parsing, touch, bump), `tests/test_faces_status_manual.py` (quiet start, restart after training, detection call); 51 offline tests pass. Camera safety detection: see C1-C6 below. |
+
+## Owner approval 2026-12-08 ("OK camera"): camera safety and mood
+
+| # | Item | Status | Notes |
+| --- | --- | --- | --- |
+| C1 | Packages and models | ✅ | `mediapipe` 1.3.0 (with opencv-contrib, numpy, matplotlib) and `onnxruntime` 1.32.0 in `.venv` (`requirements-vision.txt`); models in `models/vision` (not in git): MediaPipe pose lite 5.8 MB, BlazeFace 0.2 MB, FER+ 35 MB. Load 0.7 s, analysis ~20 ms per picture. |
+| C2 | Pictures from Misty | ✅ hardware (read-only) | `MistyRealRobot.take_picture()` (`GET /api/cameras/rgb`, Base64, 640x480). Checked live: 35 KB JPEG in 1.7 s. Kept in memory only, never saved or sent. |
+| C3 | Fall | ✅ offline | `assistant/vision.py`: torso angle/height from pose. The existing `FallDetector` handles fast sequences; at Misty's ~0.6 pictures/s a second rule counts upright -> lying clearly lower (hips ≥ 0.15 lower in the picture) for 8 s+ within 20 s. Goes to the detection pipeline as FALL_SUSPECTED: tier 1, spoken "Fall detected! Someone please help!" with the panic face. Reported at most every 2 minutes. Guards: never seen upright, bending, reclining at the same height, low keypoint confidence. |
+| C4 | Lying still / unwell | ✅ offline | Lying 2 minutes without a fall -> tier-2 check-in "Are you just resting, or do you need help?" (at most every 30 min); Misty then listens for the answer. |
+| C5 | Mood (sentiment) | ✅ offline | FER+ emotions on the largest face. Sad/fear/disgust in 3 of the last 5 faces -> tier-2 check-in "You look a little down ... Are you okay?" (every 30 min at most, not while talking with Misty); clearly happy -> Misty smiles back (every 10 min at most). |
+| C6 | Controls | ✅ offline | Starts with MistyCare in REAL mode (`VISION_ENABLED`, `VISION_INTERVAL_S`); dashboard **Manual control → Sensors**: on/off and live status (pictures analysed, posture, mood); `GET/PUT /api/v1/vision`. Hardware stage `python -m tests.hardware_misty_manual vision`. Not attempted: fire/smoke by camera (smoke-alarm sound detection covers it) and "dangerous action". |
+| | Test | | `tests/test_vision_manual.py` (falls at real frame rate, false-alarm guards, lying still, mood, plumbing, real models); 52 offline tests pass. Still to check on the robot: falls/mood with a person, and whether taking pictures disturbs Misty's face recognition. |
 
 # Codex work audit (2026-12-01)
 

@@ -8,6 +8,7 @@ Run from the project folder, with Misty on the same Wi-Fi and MISTY_IP in .env:
     python -m tests.hardware_misty_manual move --i-am-watching
         # tiny left/right turns at the capped speed. Clear the floor around Misty first.
     python -m tests.hardware_misty_manual doa       # no driving: which way is "front" for voices and faces
+    python -m tests.hardware_misty_manual vision    # camera: stand in view, then sit/lie; prints posture and mood
     python -m tests.hardware_misty_manual pet --i-am-watching
         # say "Hello Misty" from Misty's side: it turns its head/body towards you
 """
@@ -146,8 +147,30 @@ def main():
             results.append(step("turned towards the voice", pet.turn_to_voice()))
             print("  " + " | ".join(pet.log))
             feed.stop()
+        elif stage == "vision":
+            from assistant.vision import VisionModels
+            models = VisionModels(Config.BASE_DIR / Config.VISION_MODEL_DIR)
+            print("  Stand 1-2 m in front of Misty. 10 pictures, one a second (nothing is saved).")
+            seen = 0
+            for i in range(10):
+                started = time.time()
+                jpeg = robot.take_picture()
+                if not jpeg:
+                    results.append(step(f"picture {i + 1}", False))
+                    continue
+                grabbed = time.time() - started
+                analysis = models.analyse(jpeg)
+                pose, emotion = (analysis or {}).get("pose"), (analysis or {}).get("emotion")
+                seen += bool(pose or emotion)
+                print(f"    {i + 1:2d}: picture {grabbed:.2f} s, analysis {time.time() - started - grabbed:.2f} s | "
+                      f"pose {pose and (pose['torso_angle'], pose['confidence'])} | "
+                      f"mood {emotion and (emotion['label'], emotion['score'])}")
+                time.sleep(max(0, 1 - (time.time() - started)))
+            results.append(step("pictures from Misty's camera", True))
+            results.append(step("a person was seen", seen > 0))
+            print("  torso angle: about 0 = upright, 90 = lying down")
         elif stage != "read":
-            raise SystemExit("Stage must be read, visual, speech, listen, move, doa or pet.")
+            raise SystemExit("Stage must be read, visual, speech, listen, move, doa, vision or pet.")
     finally:
         robot.stop()  # always leave Misty stopped
     passed = sum(results)

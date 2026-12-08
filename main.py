@@ -6,6 +6,7 @@ Initializes, manages and shuts down the MistyCare application.
 Provides centralized application and robot health monitoring.
 """
 
+from pathlib import Path
 from config import Config
 
 from monitoring.logger import setup_logger
@@ -20,6 +21,7 @@ from assistant.faces import FaceService
 from assistant.motion import MotionController
 from assistant.pet_behaviour import PetBehaviour, SimulatedSensors
 from robot.misty_sensors import MistySensorFeed
+from assistant.vision import VisionModels, VisionService
 from assistant.notifications import NotificationCenter
 from assistant.task_store import TaskStore
 from assistant.timeline import TaskTimeline
@@ -479,6 +481,23 @@ class MistyCareApplication:
             # face detection still lets Misty look at people.
             camera_on = Config.FACE_RECOGNITION_AT_START and faces.set_recognition(True, announce=False).get("success")
             pet.start(detect_faces=not camera_on)
+        # Camera safety and mood (approved 2026-12-08): falls, lying still, mood.
+        model_dir = Path(Config.VISION_MODEL_DIR)
+        if not model_dir.is_absolute():
+            model_dir = Config.BASE_DIR / model_dir
+        vision = VisionService(
+            self.robot, models_factory=lambda: VisionModels(model_dir),
+            detection_pipeline=self.services.get("detection_pipeline"), on_mood=assistant.handle_mood,
+            busy_provider=assistant.is_busy_listening, interval=Config.VISION_INTERVAL_S,
+            enabled=Config.VISION_ENABLED,
+        )
+        self.services["vision"] = vision
+        if robot_mode == "REAL" and Config.VISION_ENABLED:
+            started = vision.start()
+            self.system_monitor.register_module(
+                module_name="CameraSafety", status="HEALTHY" if started.get("success") else "WARNING",
+                message="Camera checks for falls, lying still and mood (pictures are never saved)."
+                if started.get("success") else started.get("error", "Camera analysis unavailable."))
         if robot_mode == "REAL" and Config.PET_BEHAVIOUR:
             pet.start_patrol(assistant.patrol_allowed)  # roams only when patrol mode is on
         self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant,
@@ -679,6 +698,9 @@ class MistyCareApplication:
         assistant = self.services.get("assistant")
         if assistant is not None:
             assistant.stop()
+        vision = self.services.get("vision")
+        if vision is not None:
+            vision.stop()
         pet = self.services.get("pet")
         if pet is not None:
             pet.stop_patrol()

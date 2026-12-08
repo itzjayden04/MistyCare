@@ -311,6 +311,8 @@
       <h3>Sensors (always on)</h3>
       <p class="subtle">Touch, bump and hazard only report when something happens, so "waiting" is normal for them.</p>
       <div id="mc-sensors" class="led-buttons"></div>
+      <label style="margin-top:8px"><span><input id="mc-vision" type="checkbox" style="width:auto" checked> Camera checks: falls, lying still, mood</span></label>
+      <p id="mc-vision-state" class="subtle">Pictures are analysed on this computer every 1-2 seconds and never saved.</p>
       <h3>Drive</h3>
       <p class="subtle">Hold a button to drive; let go to stop. The corner buttons drive in a curve. Uses the speed above, within the robot's speed limit.</p>
       <div id="mc-drive-pad" class="drive-pad"></div>
@@ -868,6 +870,13 @@
         $("mc-pet-buttons").replaceChildren(...PET.map(([name, label]) => { const b = el("button", label, "secondary"); b.type = "button"; b.addEventListener("click", () => run(async () => { await post("/api/v1/robot/pet/behaviour", { action: name }); await loadPet(); }, `Pet: ${label}`)); return b; }));
         const last = (p.recent || []).slice(-1)[0];
         $("mc-pet-log").textContent = `Now: ${p.mode.toLowerCase()}${p.patrol_running ? ", patrol " + p.patrol_phase.toLowerCase() : ""}${p.sensor_feed ? "" : " (sensor feed not connected)"}${last ? " - last: " + last : ""}`;
+        hub.api("/api/v1/vision").then((v) => {
+          $("mc-vision").checked = !!v.enabled;
+          const last = v.last || {};
+          $("mc-vision-state").textContent = v.error ? `Camera checks: ${v.error}` : v.running
+            ? `Camera checks running: ${v.frames_analysed} pictures analysed${last.person ? `; person ${last.posture || "seen"}${last.mood ? ", looks " + last.mood : ""}` : "; nobody in view"}. Pictures are never saved.`
+            : "Camera checks are not running (needs the real Misty).";
+        }).catch(() => {});
         const sensors = p.sensors || {}, streams = sensors.streams || {};
         const SENSOR_NAMES = { imu: "Motion (IMU)", microphone_direction: "Microphone direction", camera_faces: "Camera (faces)", distance: "Distance & edges", touch: "Touch", bump: "Bumpers", hazard: "Hazard system", battery: "Battery" };
         $("mc-sensors").replaceChildren(...(Object.keys(streams).length ? Object.entries(streams).map(([key, age]) => {
@@ -895,6 +904,7 @@
       }));
       window.addEventListener("blur", driveStop);
       const showSpeed = (v) => { $("mc-speed-value").textContent = `${Math.round(v * 100)}% of the limit`; };
+      $("mc-vision").addEventListener("change", (e) => run(async () => { await post("/api/v1/vision", { enabled: e.target.checked }, "PUT"); await loadPet(); }, e.target.checked ? "Camera checks on." : "Camera checks off."));
       $("mc-speed").addEventListener("input", (e) => showSpeed(e.target.value));
       $("mc-speed").addEventListener("change", (e) => run(() => post("/api/v1/robot/speed", { speed: Number(e.target.value) }, "PUT"), `Speed set to ${Math.round(e.target.value * 100)}% of the limit.`));
       $("mc-autonomy").addEventListener("change", (e) => run(async () => { await post("/api/v1/robot/autonomy", { enabled: e.target.checked }, "PUT"); await loadMotion(); }, e.target.checked ? "Patrol mode on: Misty may move by itself." : "Patrol mode off: Misty moves only when asked."));
