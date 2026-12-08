@@ -56,6 +56,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | Installed vosk 0.3.45 and reportlab 4.5.1; added the standard retention policy and scheduler | 44 passed (the PDF export now renders in the test). |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
 | 2026-12-08 | New `test_pet_behaviour_manual` (pet-like autonomy P1–P8) plus `python -m tests.run_all_tests` | 51 passed, 0 failed, 3 live tests skipped. |
+| 2026-12-08 | Patrol mode, curves, speed, drive pad (M1–M5); full suite; Manual control page checked in a browser | 51 passed, 0 failed, 3 live tests skipped. |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
 
@@ -340,8 +341,21 @@ The sequence is the intended order, not a strict dependency graph. 🔷 items mo
 | P5 | Handshake | ✅ offline | "Shake my hand". Faces the person, right arm out for 3 s, "Nice to meet you!", arm down. |
 | P6 | Signs of life | ✅ offline | While awake and idle: glances, head tilts, a look towards new voices every 15–35 s; while resting (purple): a small sleepy head move every 2–5 min. Nothing runs while Misty is speaking, listening or moving. |
 | P7 | Misty decides by itself | ✅ offline | DeepSeek may now also choose `face_person`, `approach` or `handshake` at the end of a reply (same safety checks); its existing move menu still applies. |
-| P8 | Controls | ✅ offline | Dashboard **Manual control → Pet behaviour**: on/off, come here, follow me, shake hands, look at me, stay. API `GET/PUT /api/v1/robot/pet`, `POST /api/v1/robot/pet/behaviour`; **Safe stop** also ends them. `PET_BEHAVIOUR=false` in `.env` turns it all off. |
+| P8 | Controls | ✅ offline | Dashboard **Manual control**: come here, follow me, shake hands, look at me, stay (on/off now = Patrol mode, see M3). API `GET/PUT /api/v1/robot/pet`, `POST /api/v1/robot/pet/behaviour`; **Safe stop** also ends them. `PET_BEHAVIOUR=false` in `.env` turns it all off. |
 | | Test | | `tests/test_pet_behaviour_manual.py` and a new section in `tests/test_misty_assistant_manual.py`; 51 offline tests pass. Hardware stages: `doa` (no driving) and `pet --i-am-watching`. Not yet tried on the real robot. |
+
+## Owner request 2026-12-08 (later): curves, speed, one Patrol mode
+
+"It can walk in curves / control its moving speed (Misty's own drive page) ... give it the ability on self movement, then put the whole thing under patrol mode, so we don't need different modules."
+
+| # | Change | Status | Notes |
+| --- | --- | --- | --- |
+| M1 | Curved driving | ✅ offline | Every drive can combine forward and turning speed. New moves `curve_left` / `curve_right`; "follow me" curves towards the person; roaming wanders in gentle curves. |
+| M2 | Speed setting | ✅ offline | `motion.speed` 0.2–1.0 (slow–fast slider, `MOTION_SPEED` in `.env`, `PUT /api/v1/robot/speed`) scales every self-movement, pet behaviour and drive-pad move **within** the `MISTY_MAX_SPEED_PERCENT` cap (20 %). Raising the cap stays the owner's decision. |
+| M3 | One Patrol mode switch | ✅ offline | Replaces "Let Misty move by itself" and the separate pet switch. Patrol on = Misty may use its wheels by itself: roaming, turning its body to a caller, DeepSeek-chosen moves. Patrol off = it moves only when asked (voice, dashboard); head/arm life continues. Off at start-up (`PATROL_MODE=false`; the old `AUTONOMOUS_MOVEMENT` name still works) so Misty never drives off a table. |
+| M4 | Roaming | ✅ offline | While resting (purple), idle, off the charger and above 20 % battery: wander 20–40 s, pause 30–90 s and look around. Cruises with >1 m free, curves towards the roomier side (left/right range sensors) at 0.5–1 m, stops and turns away below 0.5 m, backs off a drop-off first, rests if boxed in. Stops at once when called, on "stop"/"stay" (then stays 60 s) and on any alert. |
+| M5 | Drive pad | ✅ browser | Dashboard **Manual control → Drive**: 3×3 pad like Misty's page (corners = curves), hold to drive, release to stop, page close/blur stops; `POST /api/v1/robot/drive`. Same sensor checks (35 cm forward/back, 25 cm to turn, drop-offs, charging, alerts). |
+| | Test | | `tests/test_pet_behaviour_manual.py` (patrol, drive pad, speed) and `tests/test_motion_manual.py` (curves, speed, asked vs self-chosen); 51 offline tests pass. Not yet tried on the real robot. |
 
 # Codex work audit (2026-12-01)
 

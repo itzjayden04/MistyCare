@@ -435,6 +435,15 @@ class AutonomyRequest(APIRequest):
     enabled: bool
 
 
+class SpeedRequest(APIRequest):
+    speed: float = Field(ge=0.2, le=1.0)
+
+
+class DriveRequest(APIRequest):
+    linear: float = Field(ge=-1.0, le=1.0)
+    angular: float = Field(ge=-1.0, le=1.0)
+
+
 class ActionRequest(APIRequest):
     action: str = Field(pattern=r"^[a-z_]{2,30}$")
 
@@ -743,6 +752,19 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     def set_autonomy(payload: AutonomyRequest, request: Request):
         return _component(request, "motion").set_enabled(payload.enabled)
 
+    @app.put("/api/v1/robot/speed", dependencies=[Depends(require_admin)])
+    def set_motion_speed(payload: SpeedRequest, request: Request):
+        """Self-movement speed, 0.2 (turtle) .. 1.0 (rabbit), within the robot's speed cap."""
+        return _component(request, "motion").set_speed(payload.speed)
+
+    @app.post("/api/v1/robot/drive", dependencies=[Depends(require_admin)])
+    def drive_pad(payload: DriveRequest, request: Request):
+        """Drive pad: send while the button is held; (0, 0) stops. Sensor checks apply."""
+        result = _component(request, "pet").manual_drive(payload.linear, payload.angular)
+        if not result.get("success"):
+            raise HTTPException(status_code=409, detail=f"Not driving: {result.get('reason')}.")
+        return result
+
     @app.get("/api/v1/robot/pet", dependencies=[Depends(require_access_token)])
     def get_pet(request: Request):
         return {"success": True, **_component(request, "pet").get_status()}
@@ -767,7 +789,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     @app.post("/api/v1/robot/action", dependencies=[Depends(require_admin)])
     def run_robot_action(payload: ActionRequest, request: Request):
         """Run one safe move from the menu; the same safety checks as DeepSeek's choices apply."""
-        result = _component(request, "motion").perform(payload.action)
+        result = _component(request, "motion").perform(payload.action, requested=True)
         if not result.get("success"):
             raise HTTPException(status_code=409, detail=f"Move not done: {result.get('reason')}.")
         return result

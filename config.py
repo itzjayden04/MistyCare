@@ -125,7 +125,14 @@ class Config:
     RETENTION_EVERYDAY_DAYS = int(os.getenv("RETENTION_EVERYDAY_DAYS", "30"))
 
     # DeepSeek may choose safe, pre-defined moves (wheels only after a clear distance reading).
-    AUTONOMOUS_MOVEMENT = os.getenv("AUTONOMOUS_MOVEMENT", "true").strip().lower() != "false"
+    # Patrol mode (2026-12-08): the one switch for everything Misty does with its wheels
+    # by itself (roaming, DeepSeek-chosen moves, turning to a caller). Off at start-up so
+    # Misty never drives off a table; switch it on in the dashboard once it is on the floor.
+    # (AUTONOMOUS_MOVEMENT is the older name and still works.)
+    PATROL_MODE = os.getenv("PATROL_MODE", os.getenv("AUTONOMOUS_MOVEMENT", "false")).strip().lower() == "true"
+    AUTONOMOUS_MOVEMENT = PATROL_MODE
+    # Self-movement speed, 0.2 (turtle) .. 1.0 (rabbit), always within MISTY_MAX_SPEED_PERCENT.
+    MOTION_SPEED = float(os.getenv("MOTION_SPEED", "0.6") or 0.6)
 
     # Pet-like behaviour (2026-12-08): turn to the voice, look at faces, come/follow/handshake.
     PET_BEHAVIOUR = os.getenv("PET_BEHAVIOUR", "true").strip().lower() != "false"

@@ -450,7 +450,7 @@ class MistyCareApplication:
         )
         notifications.announcer = Announcer(speech_output, assistant.reactions)
         motion = MotionController(
-            self.robot, enabled=Config.AUTONOMOUS_MOVEMENT,
+            self.robot, enabled=Config.PATROL_MODE, speed=Config.MOTION_SPEED,
             charging_provider=assistant._is_charging,
             alert_provider=lambda: (timeline.current() or {}).get("tier") == 1,
             notifications=notifications,
@@ -475,6 +475,7 @@ class MistyCareApplication:
         assistant.reactions.yaw_provider = lambda: pet.head_yaw
         if robot_mode == "REAL" and Config.PET_BEHAVIOUR:
             pet.start()
+            pet.start_patrol(assistant.patrol_allowed)  # roams only when patrol mode is on
         self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant,
                               "faces": faces, "announcer": notifications.announcer, "motion": motion,
                               "pet": pet})
@@ -675,6 +676,7 @@ class MistyCareApplication:
             assistant.stop()
         pet = self.services.get("pet")
         if pet is not None:
+            pet.stop_patrol()
             pet.cancel()
             stopper = getattr(pet.sensors, "stop", None)
             if callable(stopper):

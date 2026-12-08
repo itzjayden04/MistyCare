@@ -122,8 +122,9 @@ def run_tests():
     alert[0] = True
     assert pet.check("approach") == "a safety alert is active"
     alert[0] = False
-    pet.motion.set_enabled(False)
-    assert pet.check("follow") == "autonomous movement is switched off"
+    pet.motion.set_enabled(False)  # patrol mode off: asked-for moves still work, self-chosen ones don't
+    assert pet.check("follow") is None
+    assert pet.check("approach", requested=False) == "autonomous movement is switched off"
     pet.motion.set_enabled(True)
     pet.mode = "FOLLOW"
     assert pet.check("approach") == "I'm already busy moving"
@@ -256,6 +257,122 @@ def run_tests():
     assert feed.clearance("front") is None  # readings too old
     feed.handle("not json")
     print("Sensor feed passed.")
+
+    # 10. Patrol mode off: calling Misty turns only its head, never its body.
+    pet, robot, sensors, *_ = make()
+    pet.motion.set_enabled(False)
+    sensors.speech = 90 + 120
+    assert pet.turn_to_voice() is False and not any(e[0] == "move" for e in robot.log)
+    assert robot.log[-1] == ("head", -5, 0, 60)
+    print("Patrol off: head only passed.")
+
+    # 11. Speed setting scales every drive; curves combine forward and turning.
+    pet, robot, sensors, *_ = make()
+    pet.motion.set_speed(0.3)
+    robot.log.clear()
+    pet._drive(1.0, 0.5)
+    assert robot.log[-1] == ("move", 0.3, 0.15)
+    assert pet.motion.set_speed(5)["speed"] == 1.0 and pet.motion.set_speed(0)["speed"] == 0.2
+
+    # 12. Patrol roaming: rest, then wander in curves, steer to open space, turn away from walls/edges.
+    class Rng:
+        def __init__(self):
+            self.values = []
+
+        def uniform(self, a, b):
+            return self.values.pop(0) if self.values else (a + b) / 2
+
+        def choice(self, options):
+            return options[0]
+
+    pet, robot, sensors, _, _, _, clock = make()
+    pet._rng = Rng()
+    pet._phase_until = 5.0
+    assert pet.patrol_step() == "resting" and not robot.log
+    clock[0] = 6.0
+    assert pet.patrol_step() == "cruise" and pet.mode == "PATROL"
+    move = robot.log[-1]
+    assert move[0] == "move" and move[1] == 0.6 and abs(move[2]) <= 0.4 * 0.6  # forward, gentle curve
+    sensors.front, sensors.left, sensors.right = 0.8, 0.5, 1.5  # something ahead, more room on the right
+    assert pet.patrol_step() == "steer" and robot.log[-1] == ("move", 0.3, -0.54)
+    sensors.front = 0.3  # wall close ahead: stop and turn towards the roomier side (right)
+    robot.log.clear()
+    step = pet.patrol_step()
+    assert step == "turned away", (step, pet.log, robot.log)
+    turns = [e for e in robot.log if e[0] == "move"]
+    assert turns and all(e[1] == 0 and e[2] < 0 for e in turns)
+    sensors.front, sensors.back = 0.0, 1.0  # drop-off: back away first, then turn
+    robot.log.clear()
+    original_move = robot.move
+
+    def back_off_edge(linear, angular):
+        if linear < 0:
+            sensors.front = 0.6  # backing up brings the floor back under the edge sensors
+        return original_move(linear, angular)
+
+    robot.move = back_off_edge
+    assert pet.patrol_step() == "turned away"
+    robot.move = original_move
+    assert [e for e in robot.log if e[0] == "move"][0] == ("move", -0.6, 0.0)
+    sensors.front, sensors.back = 0.1, 0.1  # boxed in: rest instead of forcing it
+    sensors.left = sensors.right = None
+    assert pet.patrol_step() == "boxed in" and pet._phase == "REST" and pet.mode == "IDLE"
+    sensors.front = None
+    pet._phase, pet._phase_until = "ROAM", clock[0] + 30
+    assert pet.patrol_step() == "no data" and robot.log[-1] == ("stop",)
+    sensors.front = 2.0
+    pet.motion.set_enabled(False)
+    assert pet.patrol_step() == "not allowed"  # patrol mode off
+    pet.motion.set_enabled(True)
+    clock[0] += 31
+    assert pet.patrol_step() == "rest" and robot.log[-1][0] == "head"  # bout over: pause, look around
+    # Someone calls Misty / says stay: roaming stops at once and pauses.
+    pet._phase, pet._phase_until, pet.mode = "ROAM", clock[0] + 30, "PATROL"
+    pet.pause_patrol()
+    assert pet.mode == "IDLE" and pet._phase == "REST" and robot.log[-1] == ("stop",)
+    pet.cancel()
+    assert pet._phase_until >= clock[0] + 60
+    print("Patrol roaming passed.")
+
+    # 13. Patrol loop thread obeys its gate.
+    import threading
+    import time as _time
+    pet, robot, sensors, *_ = make()
+    pet._sleep = lambda s: None
+    calls = []
+    gate_open = threading.Event()
+    pet.patrol_step = lambda: calls.append(1) or "cruise"
+    pet.start_patrol(gate_open.is_set, interval=0.01)
+    _time.sleep(0.1)
+    assert not calls  # gate closed: nothing happens
+    gate_open.set()
+    _time.sleep(0.1)
+    assert calls
+    pet.stop_patrol()
+    pet._patrol_thread.join(timeout=1)
+    assert not pet._patrol_thread.is_alive() and robot.log[-1] == ("stop",)
+    print("Patrol loop passed.")
+
+    # 14. Drive pad: curves, speed, sensor checks, release to stop.
+    pet, robot, sensors, charging, _, _, clock = make()
+    pet.motion.set_enabled(False)  # works without patrol mode (the user is driving)
+    assert pet.manual_drive(1, 0.6)["success"] and robot.log[-1] == ("move", 0.6, 0.36) and pet.mode == "MANUAL"
+    sensors.front = 0.3
+    assert pet.manual_drive(1, 0) == {"success": False, "reason": "obstacle 0.30 m front"}
+    assert pet.manual_drive(0, 1)["success"]  # turning in place needs only 25 cm
+    assert pet.manual_drive(-1, 0.6)["success"]  # back is clear
+    sensors.back = None
+    assert pet.manual_drive(-1, 0)["reason"] == "no back distance reading"
+    sensors.front = 0.0
+    assert pet.manual_drive(1, 0)["reason"] == "drop-off front"
+    charging[0] = True
+    assert pet.manual_drive(0, 1)["reason"] == "Misty is on its charger"
+    assert pet.manual_drive(0, 0) == {"success": True, "stopped": True} and robot.log[-1] == ("stop",)
+    pet.mode, pet._manual_at = "MANUAL", clock[0]
+    clock[0] += 4
+    pet.idle_tick(awake=False)
+    assert pet.mode == "IDLE"  # page closed while driving: back to idle
+    print("Drive pad passed.")
     print("ALL PET BEHAVIOUR TESTS PASSED.")
 
 

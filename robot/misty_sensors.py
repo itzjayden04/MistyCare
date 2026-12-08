@@ -134,6 +134,14 @@ class MistySensorFeed:
             return speech[0]
         return None
 
+    def ranges(self, max_age=1.0):
+        """Latest distance (m) per range sensor (Center, Left, Right, Back); missing/stale = None."""
+        now = self._clock()
+        with self._lock:
+            fresh = {p: v for p, v in self.tof.items() if now - v[2] <= max_age}
+        return {p: (fresh[p][0] if p in fresh and fresh[p][0] > 0 else None)
+                for p in ("Center", "Left", "Right", "Back")}
+
     def clearance(self, direction, max_age=1.0):
         """Same rules as MistyRealRobot.get_clearance, from the live cache."""
         ranges = {"front": ("Center", "Left", "Right"), "back": ("Back",)}.get(direction)

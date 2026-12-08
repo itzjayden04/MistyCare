@@ -442,9 +442,9 @@ class MistyAssistant:
                 text, moment = payload.get("text", "My battery is low. Please put me on my charger."), "LOW_BATTERY"
             elif kind == "MOVE" and self.motion is not None:
                 move = payload.get("action")
-                check = self.motion.check(move)
+                check = self.motion.check(move, requested=True)
                 if check is None:
-                    threading.Thread(target=self.motion.perform, args=(move,), daemon=True).start()
+                    threading.Thread(target=self.motion.perform, args=(move, False, True), daemon=True).start()
                     text, moment = "Okay!", "SPEAKING"
                 else:
                     text, moment = self.motion.explain(check), "WORRIED"
@@ -463,16 +463,16 @@ class MistyAssistant:
                 # No pet sensors (e.g. simulation without them): fall back to a simple move.
                 fallback = {"approach": "come_closer", "face_person": "look_around",
                             "handshake": "wave", "follow": "come_closer"}.get(payload.get("behaviour"), "nod")
-                check = self.motion.check(fallback)
+                check = self.motion.check(fallback, requested=True)
                 if check is None:
-                    threading.Thread(target=self.motion.perform, args=(fallback,), daemon=True).start()
+                    threading.Thread(target=self.motion.perform, args=(fallback, False, True), daemon=True).start()
                     text, moment = "Okay!", "SPEAKING"
                 else:
                     text, moment = self.motion.explain(check), "WORRIED"
             elif kind == "ROUTINE" and self.motion is not None:
-                check = self.motion.check("dance")
+                check = self.motion.check("dance", requested=True)
                 if check is None:
-                    threading.Thread(target=self.motion.perform, args=("dance",), daemon=True).start()
+                    threading.Thread(target=self.motion.perform, args=("dance", False, True), daemon=True).start()
                     text, moment = "Let's dance!", "CELEBRATE"
                 else:
                     text, moment = f"I'd love to dance, but I can't right now: {check}.", "SAD"
@@ -495,15 +495,15 @@ class MistyAssistant:
             threading.Thread(target=self._run_pet, args=(pet_job,), daemon=True).start()
         if action and self.pet is not None and action in dict(self.pet.PROMPT_ACTIONS):
             # DeepSeek chose a pet behaviour (come over, face the person, handshake).
-            if self.pet.check(action) is None:
-                threading.Thread(target=self._run_pet, args=(action,), daemon=True).start()
+            if self.pet.check(action, requested=False) is None:
+                threading.Thread(target=self._run_pet, args=(action, False), daemon=True).start()
         elif action and self.motion is not None:
             # Move while talking; the motion controller runs every safety check
             # and says why if it refuses a wheel move.
             threading.Thread(target=self.motion.perform, args=(action, True), daemon=True).start()
 
-    def _run_pet(self, behaviour):
-        result = self.pet.run(behaviour)
+    def _run_pet(self, behaviour, requested=True):
+        result = self.pet.run(behaviour, requested=requested)
         if behaviour == "follow":
             self.busy_until = self._mono()  # following ended: finish the task
         if behaviour == "approach" and isinstance(result, dict) and not result.get("success"):
@@ -515,10 +515,22 @@ class MistyAssistant:
         if self.pet is None or not self.pet.enabled:
             return False
         try:
+            self.pet.pause_patrol()  # stop roaming the moment someone calls
             return self.pet.turn_to_voice()
         except Exception as exc:
             handle_error("Assistant.Pet", exc)
             return False
+
+    def patrol_allowed(self):
+        """Patrol mode roams only while Misty rests (purple), idle, healthy and off its charger."""
+        if self.motion is None or not self.motion.enabled or not any(t.is_alive() for t in self._threads):
+            return False
+        if self.is_awake() or self.state != "IDLE" or self.timeline.current() or self._speaking():
+            return False
+        battery = getattr(self, "_battery_cache", None)
+        if not battery or battery.get("is_charging") or battery.get("charge_percent") is None:
+            return False
+        return battery["charge_percent"] >= LOW_BATTERY
 
     def raise_detection(self, detection_type, severity, event_id):
         """A safety detection becomes a tier-1 timeline task so Misty reacts at once."""

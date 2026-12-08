@@ -132,7 +132,30 @@ def run_tests():
     assert real.get_clearance("front", timeout=0.2, connect=lambda url, open_timeout=None: empty) is None
     print("Distance sensors passed.")
 
-    assert set(ACTIONS) >= {"nod", "wave", "turn_left", "come_closer", "back_up", "dance"}
+    assert set(ACTIONS) >= {"nod", "wave", "turn_left", "come_closer", "back_up", "dance", "curve_left", "curve_right"}
+
+    # Curves and the speed setting (owner request 2026-12-08).
+    robot2 = Robot()
+    robot2.connect()
+    fast = MotionController(robot2, sleep=lambda s: None, speed=1.0)
+    real_clearance = robot2.get_clearance
+    assert fast.perform("curve_left")["success"]
+    assert robot2.log[0] == ("move", 1.0, 0.6)  # forward and turning together = a curve
+    fast.set_speed(0.4)
+    robot2.log.clear()
+    assert fast.perform("curve_right", requested=True)["success"]
+    assert robot2.log[0] == ("move", 0.4, -0.24)
+    # Patrol mode off: Misty won't choose wheel moves itself, but does what it's asked.
+    fast.set_enabled(False)
+    assert fast.perform("come_closer")["reason"] == "autonomous movement is switched off"
+    assert fast.perform("come_closer", requested=True)["success"]
+    assert fast.perform("come_closer", requested=True)["success"]  # no cool-down when asked
+    robot2.get_clearance = lambda direction: 0.2
+    assert fast.perform("come_closer", requested=True)["reason"].startswith("obstacle")  # sensors still apply
+    robot2.get_clearance = real_clearance
+    assert "Patrol mode is off" in MotionController.explain("autonomous movement is switched off")
+    assert fast.get_status()["patrol_mode"] is False and fast.get_status()["speed"] == 0.4
+    print("Curves, speed and patrol switch passed.")
 
     # Direct movement commands and spoken reasons when Misty refuses.
     from assistant import intents

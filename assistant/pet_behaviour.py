@@ -16,6 +16,9 @@ Behaviours (all safety-gated, all optional):
 - handshake: "shake my hand" - face the person and hold out the right arm.
 - idle life: while awake and idle, small random glances and head tilts, and a
   look towards new voices.
+- patrol mode (2026-12-08): while resting and idle, Misty wanders in curves for
+  20-40 s, then pauses 30-90 s; it curves towards open space, turns away from
+  obstacles and drop-offs, and stops the moment someone calls it.
 
 Safety (on top of the robot's 20 % speed cap and 1.5 s auto-stop):
 - every wheel step re-checks live distance and drop-off sensors
@@ -37,6 +40,8 @@ logger = setup_logger("MistyCare.Pet")
 TURN_CLEARANCE_M = 0.25
 FOLLOW_DISTANCE_M = 0.75  # open space reads 0.8-0.9 m on the real robot
 FOLLOW_TIMEOUT_S = 20
+MIN_ROAM_M = 0.5     # patrol: closer than this -> stop and turn away
+CRUISE_M = 1.0       # patrol: closer than this -> curve towards the open side
 HEAD_YAW_LIMIT = 60
 HEAD_ONLY_DEG = 25   # voices closer to straight ahead than this: just turn the head
 # Misty reports where voices come from as 0-360 degrees (peak of its polar
@@ -76,12 +81,19 @@ class PetBehaviour:
         self.enabled = True
         self._next_idle = 0.0
         self.log = []
+        # patrol mode (roaming)
+        self._drive_lock = threading.RLock()
+        self._patrol_stop = threading.Event()
+        self._patrol_thread = None
+        self._phase, self._phase_until, self._drift = "REST", 0.0, 0.0
+        self._manual_at = 0.0
 
     # ------------------------------------------------------------------
     # Safety helpers
     # ------------------------------------------------------------------
 
-    def _unsafe(self):
+    def _unsafe(self, requested=True):
+        """Why Misty may not drive now, or None. Self-chosen driving also needs patrol mode."""
         alert = getattr(self.motion, "alert_provider", None) if self.motion else None
         for provider in (self.safety_provider, alert):
             try:
@@ -89,7 +101,7 @@ class PetBehaviour:
                     return "a safety alert is active"
             except Exception:
                 return "unknown"
-        if self.motion is not None and not self.motion.enabled:
+        if not requested and self.motion is not None and not self.motion.enabled:
             return "autonomous movement is switched off"
         charging = getattr(self.motion, "charging_provider", None) if self.motion else None
         try:
@@ -103,9 +115,16 @@ class PetBehaviour:
         value = self.sensors.clearance(direction) if self.sensors else None
         return value is not None and value >= need, value
 
+    def _drive(self, linear, angular, min_speed=0.0):
+        """Send one drive command: direction (-1..1) times the speed setting (curves allowed)."""
+        speed = max(min_speed, self.motion.speed if self.motion is not None else 0.6)
+        clip = lambda v: max(-1.0, min(1.0, float(v)))
+        return self.robot.move(round(clip(linear) * speed, 3), round(clip(angular) * speed, 3))
+
     def cancel(self):
-        """Stop approach/follow/turning immediately."""
+        """Stop approach/follow/turning/roaming immediately ("stop", "stay", alerts)."""
         self._cancel.set()
+        self._phase, self._phase_until = "REST", self._mono() + 60  # "stay" means stay a while
         try:
             self.robot.stop()
         except Exception:
@@ -120,12 +139,12 @@ class PetBehaviour:
     # Turning by an angle (closed loop on the IMU when available)
     # ------------------------------------------------------------------
 
-    def turn_by(self, degrees, timeout=6.0):
+    def turn_by(self, degrees, timeout=6.0, requested=True):
         """Turn in place by roughly ``degrees`` (+ = left). Returns True if done."""
         degrees = max(-180.0, min(180.0, float(degrees)))
         if abs(degrees) < 8:
             return True
-        reason = self._unsafe()
+        reason = self._unsafe(requested)
         ok, clearance = self._clear("front", TURN_CLEARANCE_M)
         if reason or not ok:
             self._note(f"turn skipped: {reason or f'front {clearance}'}")
@@ -143,7 +162,7 @@ class PetBehaviour:
                 ok, _ = self._clear("front", TURN_CLEARANCE_M)
                 if not ok:
                     return False
-                self.robot.move(0.0, 0.8 * direction)
+                self._drive(0.0, direction, min_speed=0.5)  # turning slower than this barely moves
                 self._sleep(0.3)
                 if start_yaw is None:  # no IMU: open loop, ~45 degrees per 0.6 s at the speed cap
                     self._sleep(abs(degrees) / 75.0)
@@ -175,7 +194,7 @@ class PetBehaviour:
             return True
         # Like a pet: glance first, then turn the whole body and look straight on.
         self.look(yaw=max(-HEAD_YAW_LIMIT, min(HEAD_YAW_LIMIT, angle)))
-        if self.turn_by(angle):
+        if self.turn_by(angle, requested=False):  # turning its body by itself needs patrol mode
             self.look(yaw=0)
             self._note(f"turned towards voice ({angle:.0f} deg)")
             return True
@@ -201,7 +220,7 @@ class PetBehaviour:
         self.robot.move_head(self.head_pitch, 0, self.head_yaw)
         return True
 
-    def face_person(self):
+    def face_person(self, requested=True):
         """Turn the body so the person is straight ahead (head back to centre)."""
         face = self.sensors.recent_face() if self.sensors else None
         if face is not None:
@@ -211,22 +230,22 @@ class PetBehaviour:
             if target is None:
                 target = self.head_yaw
         if abs(target) > 15:
-            self.turn_by(target)
+            self.turn_by(target, requested=requested)
         self.look(yaw=0)
         return True
 
-    def approach(self, max_steps=6):
+    def approach(self, max_steps=6, requested=True):
         """'Come here': face the person, then roll closer in short checked steps."""
-        reason = self._unsafe()
+        reason = self._unsafe(requested)
         if reason:
             return {"success": False, "reason": reason}
         self._cancel.clear()
         self.mode = "APPROACH"
         try:
-            self.face_person()
+            self.face_person(requested)
             steps = 0
             while steps < max_steps and not self._cancel.is_set():
-                if self._unsafe():
+                if self._unsafe(requested):
                     break
                 _, distance = self._clear("front", FOLLOW_DISTANCE_M)
                 if distance is None or distance == 0.0:
@@ -234,7 +253,7 @@ class PetBehaviour:
                     return {"success": steps > 0, "reason": reason, "steps": steps}
                 if distance <= FOLLOW_DISTANCE_M:
                     return {"success": True, "reason": "arrived", "steps": steps}
-                self.robot.move(0.7, 0.0)
+                self._drive(1.0, 0.0)
                 self._sleep(0.8)
                 self.robot.stop()
                 steps += 1
@@ -272,7 +291,8 @@ class PetBehaviour:
                 self.look_at_person()
                 ok, distance = self._clear("front", FOLLOW_DISTANCE_M)
                 if ok and distance > FOLLOW_DISTANCE_M:
-                    self.robot.move(0.7, 0.0)
+                    # Curve gently towards the person instead of stopping to turn.
+                    self._drive(1.0, max(-0.5, min(0.5, angle / 40.0)))
                     self._sleep(0.6)
                     self.robot.stop()
                 else:
@@ -282,10 +302,10 @@ class PetBehaviour:
             self.robot.stop()
             self.mode = "IDLE"
 
-    def handshake(self):
+    def handshake(self, requested=True):
         self.mode = "HANDSHAKE"
         try:
-            self.face_person()
+            self.face_person(requested)
             self.robot.move_arms(90, 0)       # right arm held out
             self.say("Nice to meet you! Here's my hand.")
             self._sleep(3)
@@ -296,6 +316,7 @@ class PetBehaviour:
 
     def idle_tick(self, awake):
         """Small signs of life; called regularly by the assistant."""
+        self._expire_manual()
         if not self.enabled or self.mode != "IDLE":
             return None
         try:
@@ -329,6 +350,147 @@ class PetBehaviour:
         self.robot.move_head(10, self._rng.choice((-10, 10)), 0)  # sleepy nod while resting
         return "sleepy"
 
+    # ------------------------------------------------------------------
+    # Patrol mode: roam the room like a pet (only while resting and idle)
+    # ------------------------------------------------------------------
+
+    def start_patrol(self, gate, interval=0.4):
+        """Background loop; ``gate()`` says whether roaming is allowed right now."""
+        if self._patrol_thread is not None and self._patrol_thread.is_alive():
+            return
+        self._patrol_stop.clear()
+
+        def loop():
+            while not self._patrol_stop.is_set():
+                try:
+                    with self._drive_lock:
+                        self._expire_manual()
+                        allowed = self.enabled and self._safe_gate(gate)
+                        if allowed and self.mode in ("IDLE", "PATROL"):
+                            self.patrol_step()
+                        elif self.mode == "PATROL":
+                            self.robot.stop()
+                            self.mode = "IDLE"
+                except Exception as exc:
+                    handle_error("PetBehaviour.Patrol", exc)
+                    self.robot.stop()
+                    self.mode = "IDLE"
+                self._patrol_stop.wait(interval)
+            self.robot.stop()
+
+        self._patrol_thread = threading.Thread(target=loop, name="MistyPatrol", daemon=True)
+        self._patrol_thread.start()
+
+    def stop_patrol(self):
+        self._patrol_stop.set()
+        self.pause_patrol()
+
+    @staticmethod
+    def _safe_gate(gate):
+        try:
+            return bool(gate())
+        except Exception:
+            return False
+
+    def pause_patrol(self):
+        """Stop roaming at once (someone called Misty, or a behaviour starts)."""
+        with self._drive_lock:
+            if self.mode == "PATROL":
+                self.robot.stop()
+                self.mode = "IDLE"
+            self._phase, self._phase_until = "REST", self._mono() + self._rng.uniform(20, 40)
+
+    def patrol_step(self):
+        """One roaming decision. Returns what Misty did (for the log and tests)."""
+        now = self._mono()
+        if self._phase == "REST":
+            if now < self._phase_until:
+                return "resting"
+            self._phase, self._phase_until = "ROAM", now + self._rng.uniform(20, 40)
+            self._cancel.clear()
+            self._note("patrol: off for a wander")
+        elif now >= self._phase_until:
+            self.robot.stop()
+            self.mode = "IDLE"
+            self._phase, self._phase_until = "REST", now + self._rng.uniform(30, 90)
+            self.look(yaw=self._rng.choice((-35, 35)))  # pause and look around, like a pet
+            return "rest"
+        if self._unsafe(requested=False):
+            self.robot.stop()
+            self.mode = "IDLE"
+            return "not allowed"
+        front = self.sensors.clearance("front") if self.sensors else None
+        if front is None:
+            self.robot.stop()
+            self.mode = "IDLE"
+            return "no data"
+        self.mode = "PATROL"
+        ranges = self.sensors.ranges() if hasattr(self.sensors, "ranges") else {}
+        left, right = ranges.get("Left"), ranges.get("Right")
+        roomier_left = (left or 0) >= (right or 0)
+        if front == 0.0 or front < MIN_ROAM_M:
+            self.robot.stop()
+            back = self.sensors.clearance("back")
+            if front == 0.0 and back is not None and back >= 0.4:
+                self._drive(-1.0, 0.0)  # step back from the edge first
+                self._sleep(0.6)
+                self.robot.stop()
+            angle = self._rng.uniform(100, 160) * (1 if roomier_left else -1)
+            turned = self.turn_by(angle, timeout=5, requested=False)
+            self.mode = "PATROL"
+            if not turned:
+                self._phase, self._phase_until = "REST", now + 30
+                self.mode = "IDLE"
+                return "boxed in"
+            return "turned away"
+        if front < CRUISE_M:
+            self._drive(0.5, 0.9 if roomier_left else -0.9)  # curve towards the open side
+            return "steer"
+        self._drift = max(-0.4, min(0.4, self._drift + self._rng.uniform(-0.15, 0.15)))
+        self._drive(1.0, self._drift)  # cruise in a gentle, wandering curve
+        return "cruise"
+
+    # ------------------------------------------------------------------
+    # Drive pad (dashboard), like the one on Misty's own web page
+    # ------------------------------------------------------------------
+
+    MANUAL_CLEARANCE_M = 0.35
+
+    def manual_drive(self, linear, angular):
+        """One press of the drive pad (re-sent while held; Misty stops by itself after 1.5 s).
+
+        linear/angular are directions -1..1 (both = a curve) times the speed setting.
+        The same sensor checks apply as for everything else; (0, 0) stops."""
+        linear, angular = max(-1.0, min(1.0, float(linear))), max(-1.0, min(1.0, float(angular)))
+        if self.mode not in ("IDLE", "PATROL", "MANUAL"):
+            self.cancel()
+        self.pause_patrol()
+        if linear == 0 and angular == 0:
+            self.robot.stop()
+            self.mode = "IDLE"
+            return {"success": True, "stopped": True}
+        reason = self._unsafe(requested=True)
+        if reason:
+            self.robot.stop()
+            return {"success": False, "reason": reason}
+        direction = "back" if linear < 0 else "front"
+        need = self.MANUAL_CLEARANCE_M if linear != 0 else TURN_CLEARANCE_M
+        ok, distance = self._clear(direction, need)
+        if not ok:
+            self.robot.stop()
+            if distance is None:
+                return {"success": False, "reason": f"no {direction} distance reading"}
+            if distance == 0.0:
+                return {"success": False, "reason": f"drop-off {direction}"}
+            return {"success": False, "reason": f"obstacle {distance:.2f} m {direction}"}
+        self.mode, self._manual_at = "MANUAL", self._mono()
+        return {"success": self._drive(linear, angular) is True, "clearance_m": distance}
+
+    def _expire_manual(self):
+        """The drive pad stops sending when released (or the page closes): back to idle."""
+        if self.mode == "MANUAL" and self._mono() - self._manual_at > 3:
+            self.mode = "IDLE"
+
     SPOKEN = {
         "approach": "Coming!",
         "follow": "Okay, I'll follow you. Say stop when you want me to stay.",
@@ -350,34 +512,36 @@ class PetBehaviour:
             return [a for a in self.PROMPT_ACTIONS if a[0] == "handshake"]
         return list(self.PROMPT_ACTIONS)
 
-    def check(self, behaviour):
-        """Why this behaviour cannot run now, or None."""
+    def check(self, behaviour, requested=True):
+        """Why this behaviour cannot run now, or None (requested = the user asked for it)."""
+        self._expire_manual()
         if behaviour not in self.SPOKEN:
             return "I don't know that one"
         if not self.enabled:
             return "my pet behaviour is switched off"
-        if self.mode not in ("IDLE",) and behaviour != "face_person":
+        if self.mode not in ("IDLE", "PATROL") and behaviour != "face_person":
             return "I'm already busy moving"
         if behaviour in ("approach", "follow"):
-            reason = self._unsafe()
+            reason = self._unsafe(requested)
             if reason:
                 return reason
             if self.sensors is None or self.sensors.clearance("front") is None:
                 return "I can't read my distance sensors right now"
         return None
 
-    def run(self, behaviour):
+    def run(self, behaviour, requested=True):
         """Run one behaviour to the end (call it on a background thread)."""
+        self.pause_patrol()
         self._cancel.clear()
         try:
             if behaviour == "approach":
-                result = self.approach()
+                result = self.approach(requested=requested)
             elif behaviour == "follow":
                 result = self.follow()
             elif behaviour == "handshake":
-                result = self.handshake()
+                result = self.handshake(requested)
             elif behaviour == "face_person":
-                result = {"success": self.face_person()}
+                result = {"success": self.face_person(requested)}
             else:
                 result = {"success": False, "reason": "unknown behaviour"}
         except Exception as exc:
@@ -412,6 +576,7 @@ class PetBehaviour:
 
     def get_status(self):
         return {"module": "PetBehaviour", "enabled": self.enabled, "mode": self.mode,
+                "patrol_phase": self._phase, "patrol_running": bool(self._patrol_thread and self._patrol_thread.is_alive()),
                 "sensor_feed": bool(getattr(self.sensors, "connected", False)), "recent": self.log[-8:]}
 
 
@@ -425,6 +590,8 @@ class SimulatedSensors:
         self.speech = None
         self.front = 2.0
         self.back = 2.0
+        self.left = None
+        self.right = None
 
     def recent_face(self, max_age=1.5):
         return self.face
@@ -434,3 +601,8 @@ class SimulatedSensors:
 
     def clearance(self, direction, max_age=1.0):
         return self.front if direction == "front" else self.back
+
+    def ranges(self, max_age=1.0):
+        front = self.front if self.front else None
+        return {"Center": front, "Left": self.left if self.left is not None else front,
+                "Right": self.right if self.right is not None else front, "Back": self.back}
