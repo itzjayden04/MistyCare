@@ -4,7 +4,13 @@ Keeps only the latest values, in memory:
 - IMU yaw (degrees) for turning by an angle,
 - speech direction (peak of voiceActivityPolar) with a voice-activity strength,
 - the last face seen (bearing / elevation in degrees, label, time),
-- time-of-flight ranges and edge (drop-off) readings by sensor position.
+- time-of-flight ranges and edge (drop-off) readings by sensor position,
+- touch sensors on the head and chin, bump sensors on the base corners,
+  Misty's own hazard state and battery charge (owner request 2026-12-08:
+  every sensor always on).
+
+Touch and bump events are also passed to callbacks (``on_touch``,
+``on_bump``) so Misty can react straight away.
 
 Field names were checked on the owner's Misty II (software 2.0.2) on
 2026-12-08: IMU "yaw"; SourceTrackDataMessage "voiceActivityPolar" (degreeOfArrivalSpeech
@@ -24,7 +30,14 @@ SUBSCRIPTIONS = (
     ("SourceTrackDataMessage", "MCdoa", 200),
     ("FaceRecognition", "MCface", 300),
     ("TimeOfFlight", "MCtof", 150),
+    ("TouchSensor", "MCtouch", 50),
+    ("BumpSensor", "MCbump", 50),
+    ("HazardNotification", "MChazard", 0),
+    ("BatteryCharge", "MCbattery", 10000),
 )
+
+STREAMS = {"MCimu": "imu", "MCdoa": "microphone_direction", "MCface": "camera_faces", "MCtof": "distance",
+           "MCtouch": "touch", "MCbump": "bump", "MChazard": "hazard", "MCbattery": "battery"}
 
 
 class MistySensorFeed:
@@ -41,6 +54,13 @@ class MistySensorFeed:
         self.last_doa = None
         self.face = None     # dict(bearing, elevation, label, time)
         self.tof = {}        # position -> (distance, status, time)
+        self.touch = {}      # position -> (is_contacted, time)
+        self.bump = {}       # sensor name -> (is_contacted, time)
+        self.hazard = None   # latest HazardNotification summary
+        self.battery = None  # latest BatteryCharge summary
+        self.last_event = {}  # stream -> time of the last message
+        self.on_touch = None  # callback(position)
+        self.on_bump = None   # callback(sensor_name)
         self.connected = False
 
     # ------------------------------------------------------------------
@@ -90,7 +110,10 @@ class MistySensorFeed:
         if not isinstance(message, dict):
             return
         now = self._clock()
+        callback = None
         with self._lock:
+            if name in STREAMS:
+                self.last_event[STREAMS[name]] = now
             if name == "MCimu" and isinstance(message.get("yaw"), (int, float)):
                 self.yaw = float(message["yaw"])
             elif name == "MCdoa":
@@ -120,8 +143,48 @@ class MistySensorFeed:
                 position, distance = message.get("sensorPosition"), message.get("distanceInMeters")
                 if isinstance(position, str) and isinstance(distance, (int, float)):
                     self.tof[position] = (float(distance), message.get("status", 0), now)
+            elif name == "MCtouch":
+                position = message.get("sensorPosition") or message.get("sensorName")
+                contacted = bool(message.get("isContacted"))
+                if isinstance(position, str):
+                    self.touch[position] = (contacted, now)
+                    if contacted and self.on_touch is not None:
+                        callback = (self.on_touch, position)
+            elif name == "MCbump":
+                sensor = message.get("sensorName") or message.get("sensorPosition")
+                contacted = bool(message.get("isContacted"))
+                if isinstance(sensor, str):
+                    self.bump[sensor] = (contacted, now)
+                    if contacted and self.on_bump is not None:
+                        callback = (self.on_bump, sensor)
+            elif name == "MChazard":
+                self.hazard = {"drive_stopped": bool(message.get("driveStopped")),
+                               "bump": [b.get("sensorName") for b in message.get("bumpSensorsHazardState") or []
+                                        if isinstance(b, dict) and b.get("inHazard")],
+                               "distance": [t.get("sensorName") for t in message.get("timeOfFlightSensorsHazardState") or []
+                                            if isinstance(t, dict) and t.get("inHazard")],
+                               "time": now}
+            elif name == "MCbattery":
+                percent = message.get("chargePercent")
+                self.battery = {"charge_percent": round(percent * 100) if isinstance(percent, (int, float)) and percent <= 1
+                                else percent, "is_charging": bool(message.get("isCharging")), "time": now}
+        if callback is not None:  # outside the lock: the reaction may take a moment
+            try:
+                callback[0](callback[1])
+            except Exception as exc:
+                handle_error("MistySensorFeed.Callback", exc)
 
     # ------------------------------------------------------------------
+    def health(self, max_age=30):
+        """Which sensor streams reported recently (for the dashboard)."""
+        now = self._clock()
+        with self._lock:
+            seen = dict(self.last_event)
+        return {"connected": self.connected,
+                "streams": {stream: (round(now - seen[stream], 1) if stream in seen else None)
+                            for stream in STREAMS.values()},
+                "live": sorted(s for s, t in seen.items() if now - t <= max_age)}
+
     def recent_face(self, max_age=1.5):
         with self._lock:
             face = self.face

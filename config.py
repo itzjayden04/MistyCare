@@ -136,6 +136,9 @@ class Config:
 
     # Pet-like behaviour (2026-12-08): turn to the voice, look at faces, come/follow/handshake.
     PET_BEHAVIOUR = os.getenv("PET_BEHAVIOUR", "true").strip().lower() != "false"
+    # Owner request 2026-12-08: every Misty sensor always on, including the camera
+    # (face recognition starts with MistyCare; it can still be switched off in Faces).
+    FACE_RECOGNITION_AT_START = os.getenv("FACE_RECOGNITION_AT_START", "true").strip().lower() != "false"
     # Which speech-direction reading means "straight ahead", and the turn direction.
     # Calibrate with: python -m tests.hardware_misty_manual doa
     DOA_FRONT_DEGREES = float(os.getenv("DOA_FRONT_DEGREES", "90") or 90)

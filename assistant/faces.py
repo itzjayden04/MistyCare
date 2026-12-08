@@ -106,6 +106,11 @@ class FaceService:
             handle_error("Faces.Training", exc)
         finally:
             self.training = None
+            if self.recognition_enabled:  # training pauses Misty's recognition; keep the camera on
+                try:
+                    self.robot.set_face_recognition(True)
+                except Exception as exc:
+                    handle_error("Faces.Training", exc)
 
     def forget(self, name):
         if not self.supported:
@@ -119,7 +124,7 @@ class FaceService:
     # Recognition
     # ------------------------------------------------------------------
 
-    def set_recognition(self, enabled):
+    def set_recognition(self, enabled, announce=True):
         if not self.supported:
             return {"success": False, "error": "Face recognition needs the real Misty (ROBOT_MODE=REAL)."}
         if enabled:
@@ -127,7 +132,7 @@ class FaceService:
                 return {"success": False, "error": "Misty could not start face recognition."}
             self.recognition_enabled = True
             self._start_listener()
-            self._notify("Face recognition is on.", "INFO", speak="Face recognition is on.")
+            self._notify("Face recognition is on.", "INFO", speak="Face recognition is on." if announce else None)
         else:
             self.recognition_enabled = False
             self._stop.set()

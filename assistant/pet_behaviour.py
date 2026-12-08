@@ -87,6 +87,7 @@ class PetBehaviour:
         self._patrol_thread = None
         self._phase, self._phase_until, self._drift = "REST", 0.0, 0.0
         self._manual_at = 0.0
+        self._last_touch = self._last_touch_words = self._last_bump_words = -1e9
 
     # ------------------------------------------------------------------
     # Safety helpers
@@ -491,6 +492,67 @@ class PetBehaviour:
         if self.mode == "MANUAL" and self._mono() - self._manual_at > 3:
             self.mode = "IDLE"
 
+    # ------------------------------------------------------------------
+    # Touch and bump (always-on sensors, 2026-12-08)
+    # ------------------------------------------------------------------
+
+    TOUCH_WORDS = {
+        "chin": ("Hee hee, that tickles!", "HAPPY"),
+        "scruff": ("Hey, that's my neck!", "SURPRISED"),
+    }
+
+    def on_touch(self, position):
+        """Head pat or chin scratch: Misty leans into it like a pet."""
+        if not self.enabled:
+            return None
+        now = self._mono()
+        if now - self._last_touch < 1.5:
+            return None  # one reaction per pat
+        self._last_touch = now
+        self.pause_patrol()
+        key = str(position).lower()
+        words, face = next(((w, f) for part, (w, f) in self.TOUCH_WORDS.items() if part in key),
+                           ("That feels nice!", "LOVE"))
+        try:
+            self.robot.set_expression(face)
+            roll = 15 if "left" in key else -15 if "right" in key else 0
+            self.robot.move_head(-10, roll, self.head_yaw)  # lean into the hand
+        except Exception as exc:
+            handle_error("PetBehaviour.Touch", exc)
+        if now - self._last_touch_words > 20:
+            self._last_touch_words = now
+            self.say(words)
+        self._note(f"touched: {position}")
+        return words
+
+    def on_bump(self, sensor):
+        """A bumper was pressed: stop at once, then ease away from it."""
+        self.cancel()  # ends roaming, following, approaching (rests 60 s)
+        try:
+            self.robot.stop()
+        except Exception:
+            pass
+        now = self._mono()
+        front = "front" in str(sensor).lower()
+        self._note(f"bumped: {sensor}")
+        if now - self._last_bump_words > 10:
+            self._last_bump_words = now
+            self.say("Oops! Sorry.")
+        threading.Thread(target=self._ease_off, args=(front,), daemon=True).start()
+        return "front" if front else "back"
+
+    def _ease_off(self, front):
+        """Roll a little away from what was bumped, if that side is clear."""
+        with self._drive_lock:
+            direction = "back" if front else "front"
+            ok, _ = self._clear(direction, 0.3)
+            if not ok or self._unsafe(requested=True):
+                return False
+            self._drive(-1.0 if front else 1.0, 0.0)
+            self._sleep(0.5)
+            self.robot.stop()
+            return True
+
     SPOKEN = {
         "approach": "Coming!",
         "follow": "Okay, I'll follow you. Say stop when you want me to stay.",
@@ -555,13 +617,16 @@ class PetBehaviour:
         self._note(f"{behaviour}: {result.get('reason', 'done') if isinstance(result, dict) else result}")
         return result
 
-    def start(self):
-        """Start the sensor feed and Misty's face detection (no identity, just where faces are)."""
+    def start(self, detect_faces=True):
+        """Start the sensor feed and (unless recognition runs) Misty's face detection."""
+        if hasattr(self.sensors, "on_touch"):
+            self.sensors.on_touch = self.on_touch
+            self.sensors.on_bump = self.on_bump
         starter = getattr(self.sensors, "start", None)
         if callable(starter):
             starter()
         detect = getattr(self.robot, "set_face_detection", None)
-        if callable(detect):
+        if detect_faces and callable(detect):
             try:
                 detect(True)
             except Exception as exc:
@@ -575,7 +640,9 @@ class PetBehaviour:
         return {"success": True, "enabled": self.enabled}
 
     def get_status(self):
+        health = getattr(self.sensors, "health", None)
         return {"module": "PetBehaviour", "enabled": self.enabled, "mode": self.mode,
+                "sensors": health() if callable(health) else {"connected": True, "live": ["simulation"]},
                 "patrol_phase": self._phase, "patrol_running": bool(self._patrol_thread and self._patrol_thread.is_alive()),
                 "sensor_feed": bool(getattr(self.sensors, "connected", False)), "recent": self.log[-8:]}
 

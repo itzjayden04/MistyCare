@@ -357,6 +357,19 @@ The sequence is the intended order, not a strict dependency graph. 🔷 items mo
 | M5 | Drive pad | ✅ browser | Dashboard **Manual control → Drive**: 3×3 pad like Misty's page (corners = curves), hold to drive, release to stop, page close/blur stops; `POST /api/v1/robot/drive`. Same sensor checks (35 cm forward/back, 25 cm to turn, drop-offs, charging, alerts). |
 | | Test | | `tests/test_pet_behaviour_manual.py` (patrol, drive pad, speed) and `tests/test_motion_manual.py` (curves, speed, asked vs self-chosen); 51 offline tests pass. Not yet tried on the real robot. |
 
+## Owner request 2026-12-08 (later): every Misty sensor always on
+
+| # | Sensor | Status | Notes |
+| --- | --- | --- | --- |
+| A1 | Camera | ✅ offline | Face recognition starts with MistyCare in REAL mode, silently (`FACE_RECOGNITION_AT_START=true`), and gives both who and where (head tracking). If it can't start, plain face detection runs instead. Misty's face training pauses recognition, so it is switched back on after every training. It can still be turned off on the **Faces** page. Unknown faces stay a tier-1 detection, at most once per 10 minutes. |
+| A2 | Microphone | ✅ (already) | Always recording for "Hello Misty"; its voice direction feeds turn-to-caller. |
+| A3 | Distance, edge, IMU | ✅ (already) | Live feed for patrol, approach, follow and the drive pad. |
+| A4 | Touch (head, chin, scruff) | ✅ offline | Head pat: love face, leans into the hand, "That feels nice!"; chin: "Hee hee, that tickles!". Stops roaming; words at most every 20 s. |
+| A5 | Bumpers | ✅ offline | Any bump: stop at once, end roaming/follow/approach (rest 60 s), "Oops! Sorry.", then ease 0.5 s away if that side is clear. Misty's own hazard stop still applies. |
+| A6 | Hazard system, battery | ✅ offline | Misty's hazard state (drive stopped, which bumper/distance sensor) and battery charge are read live. |
+| A7 | Dashboard | ✅ offline | **Manual control → Sensors (always on)**: one badge per stream (live / waiting / last seen). The old Safety-page "Patrol plan (simulation)" now points to Patrol mode. |
+| | Test | | `tests/test_pet_behaviour_manual.py` (feed parsing, touch, bump), `tests/test_faces_status_manual.py` (quiet start, restart after training, detection call); 51 offline tests pass. Camera safety detection (falls, fire, posture) still waits for the owner's OK to download the vision models. |
+
 # Codex work audit (2026-12-01)
 
 - The project was **not a git repository**, so there is no diff. Changes were reconstructed from file timestamps. The owner's last own work was at 2026-11-30 23:00 (local); Codex changed or created about 70 files between 23:18 and 02:12.

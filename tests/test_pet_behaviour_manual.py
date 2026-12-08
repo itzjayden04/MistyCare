@@ -373,6 +373,42 @@ def run_tests():
     pet.idle_tick(awake=False)
     assert pet.mode == "IDLE"  # page closed while driving: back to idle
     print("Drive pad passed.")
+
+    # 15. Always-on sensors: touch, bump, hazard, battery reach the feed and Misty reacts.
+    clock = [100.0]
+    feed = MistySensorFeed("ws://misty/pubsub", clock=lambda: clock[0])
+    touched, bumped = [], []
+    feed.on_touch, feed.on_bump = touched.append, bumped.append
+    feed.handle(json.dumps({"eventName": "MCtouch", "message": {"sensorPosition": "HeadFront", "isContacted": True}}))
+    feed.handle(json.dumps({"eventName": "MCtouch", "message": {"sensorPosition": "HeadFront", "isContacted": False}}))
+    feed.handle(json.dumps({"eventName": "MCbump", "message": {"sensorName": "Bump_FrontLeft", "isContacted": True}}))
+    feed.handle(json.dumps({"eventName": "MChazard", "message": {"driveStopped": True, "bumpSensorsHazardState": [
+        {"sensorName": "Bump_FrontLeft", "inHazard": True}, {"sensorName": "Bump_RearLeft", "inHazard": False}]}}))
+    feed.handle(json.dumps({"eventName": "MCbattery", "message": {"chargePercent": 0.82, "isCharging": False}}))
+    assert touched == ["HeadFront"] and bumped == ["Bump_FrontLeft"]  # release events don't trigger
+    assert feed.hazard["drive_stopped"] and feed.hazard["bump"] == ["Bump_FrontLeft"]
+    assert feed.battery == {"charge_percent": 82, "is_charging": False, "time": 100.0}
+    health = feed.health()
+    assert set(health["live"]) == {"touch", "bump", "hazard", "battery"} and health["streams"]["imu"] is None
+    feed.on_touch = lambda position: 1 / 0  # a failing reaction never breaks the feed
+    feed.handle(json.dumps({"eventName": "MCtouch", "message": {"sensorPosition": "Chin", "isContacted": True}}))
+
+    pet, robot, sensors, _, _, said, clock = make()
+    pet._phase, pet.mode = "ROAM", "PATROL"
+    assert pet.on_touch("HeadFront") == "That feels nice!" and robot.expression == "LOVE"
+    assert pet.mode == "IDLE" and pet._phase == "REST"  # a pat stops roaming
+    assert pet.on_touch("HeadFront") is None  # same pat, no second reaction
+    clock[0] += 2
+    assert pet.on_touch("Chin") == "Hee hee, that tickles!" and said == ["That feels nice!"]  # words at most every 20 s
+    robot.log.clear()
+    pet._ease_off = lambda front: None  # checked separately below
+    assert pet.on_bump("Bump_FrontRight") == "front" and robot.log[-1] == ("stop",) and said[-1] == "Oops! Sorry."
+    pet2, robot2, sensors2, *_ = make()
+    assert pet2._ease_off(True) and [e for e in robot2.log if e[0] == "move"] == [("move", -0.6, 0.0)]
+    sensors2.front = 0.1
+    robot2.log.clear()
+    assert pet2._ease_off(False) is False and not robot2.log  # nothing in front to ease into
+    print("Touch, bump, hazard and battery passed.")
     print("ALL PET BEHAVIOUR TESTS PASSED.")
 
 

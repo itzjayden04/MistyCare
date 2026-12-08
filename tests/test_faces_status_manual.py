@@ -215,6 +215,25 @@ def run_tests():
     assert faces.last_event == {"type": "UNKNOWN"} and pipeline.ingested
     assert any(n["title"] == "Recognised Sakinah." for n in notes2.list())
 
+    # Camera always on (owner request 2026-12-08): quiet start, restarted after training.
+    faces._stop.set()
+    said_before = len(said)
+    face_robot.calls.clear()
+    assert faces.set_recognition(True, announce=False)["enabled"] is True
+    faces._stop.set()  # stop the background listener started above
+    notes2.announcer.drain()
+    note = next(n for n in notes2.list() if n["title"] == "Face recognition is on.")
+    assert not note.get("spoken") and "Face recognition is on." not in said[said_before:]
+    assert ("recognition", True) in face_robot.calls
+    face_robot.calls.clear()
+    face_robot.learns = True
+    assert faces.train("Zara", consent_confirmed=True)["success"]
+    deadline = time.time() + 3
+    while faces.training and time.time() < deadline:
+        time.sleep(0.05)
+    assert face_robot.calls[-1] == ("recognition", True)  # camera back on after training
+    assert real.set_face_detection(True) and session.calls[-1][1] == "/api/faces/detection/start"
+
     sim_faces = FaceService(MistySimulation())
     assert sim_faces.list_faces()["success"] is False  # needs the real robot
     print("Faces passed.")

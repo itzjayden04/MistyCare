@@ -200,7 +200,7 @@
         <div id="safety" class="table-wrap"><p class="empty">Connect to load safety events.</p></div>
         <h3>Simulated escalation queue</h3><p class="subtle">Only human-confirmed events can be queued. These controls record simulated outcomes; no contacts are stored or contacted.</p><div id="safety-escalations" class="table-wrap"><p class="empty">Connect to load escalations.</p></div><div class="form-grid"><label>Escalation<select id="contact-escalation-id"></select></label><label>Contact slot<select id="contact-slot"><option>PRIMARY_CONTACT</option><option>SECONDARY_CONTACT</option><option>CARE_TEAM</option></select></label><label>Channel<select id="contact-channel"><option>CALL</option><option>TEXT</option></select></label><label>Outcome<select id="contact-outcome"><option>CONNECTED</option><option>NO_ANSWER</option><option>FAILED</option></select></label><div><button type="button" id="record-contact-attempt">Record simulated contact attempt</button> <button type="button" id="load-contact-attempts" class="secondary">Load history</button></div></div><div id="safety-contact-attempts" class="table-wrap"><p class="empty">Select an escalation to inspect simulated contact history.</p></div>
       </section>
-    <section class="panel"><h2>Patrol plan (simulation)</h2><p class="subtle">Configure named zones and local schedules as metadata. Starting a plan does not move Misty or run sensors. Hardware patrol behavior is unavailable.</p><label>Zones and schedules (JSON)<textarea id="patrol-config" rows="9" spellcheck="false">{"zones":[],"schedule":[]}</textarea></label><button type="button" id="patrol-save">Save plan</button> <button type="button" id="patrol-start">Start simulated plan</button> <button type="button" id="patrol-stop" class="danger">Interrupt</button><p id="patrol-state" class="empty">Connect to load patrol configuration.</p></section>
+    <section class="panel"><h2>Patrol plan (simulation)</h2><p class="subtle">Older simulation-only plan: named zones and schedules stored as notes; it never moves Misty. On the real Misty, use <strong>Patrol mode</strong> on the Manual control page: it roams, avoids obstacles and uses all of Misty's sensors.</p><label>Zones and schedules (JSON)<textarea id="patrol-config" rows="9" spellcheck="false">{"zones":[],"schedule":[]}</textarea></label><button type="button" id="patrol-save">Save plan</button> <button type="button" id="patrol-start">Start simulated plan</button> <button type="button" id="patrol-stop" class="danger">Interrupt</button><p id="patrol-state" class="empty">Connect to load patrol configuration.</p></section>
     <section class="panel"><h2>Night monitoring (simulation)</h2><p class="subtle">The local-time window and review recommendation settings are persisted. Buttons create manually simulated observations only; no presence or movement sensor is connected and no external alert is sent.</p><form id="night-monitoring-form" class="form-grid"><label><span><input name="enabled" type="checkbox" style="width:auto"> Enable night window</span></label><label>Start (local)<input name="start_local" type="time" value="22:00" required></label><label>End (local)<input name="end_local" type="time" value="07:00" required></label><label><span><input name="alert_on_movement" type="checkbox" checked style="width:auto"> Recommend review for movement</span></label><label><span><input name="alert_on_presence" type="checkbox" checked style="width:auto"> Recommend review for presence</span></label><div><button type="submit">Save night settings</button></div></form><p id="night-monitoring-state" class="empty">Connect to load night-monitoring settings.</p><button type="button" id="night-simulate-movement">Simulate movement</button> <button type="button" id="night-simulate-presence">Simulate person presence</button></section>
     </div>
     <h2 style="margin:26px 0 12px">Control centre</h2>
@@ -308,6 +308,9 @@
       <label><span><input id="mc-autonomy" type="checkbox" style="width:auto"> Patrol mode</span></label>
       <label class="speed-row">Speed <span aria-hidden="true">slow</span><input id="mc-speed" type="range" min="0.2" max="1" step="0.1" value="0.6"><span aria-hidden="true">fast</span> <span id="mc-speed-value" class="subtle"></span></label>
       <p id="mc-pet-log" class="subtle"></p>
+      <h3>Sensors (always on)</h3>
+      <p class="subtle">Touch, bump and hazard only report when something happens, so "waiting" is normal for them.</p>
+      <div id="mc-sensors" class="led-buttons"></div>
       <h3>Drive</h3>
       <p class="subtle">Hold a button to drive; let go to stop. The corner buttons drive in a curve. Uses the speed above, within the robot's speed limit.</p>
       <div id="mc-drive-pad" class="drive-pad"></div>
@@ -865,6 +868,12 @@
         $("mc-pet-buttons").replaceChildren(...PET.map(([name, label]) => { const b = el("button", label, "secondary"); b.type = "button"; b.addEventListener("click", () => run(async () => { await post("/api/v1/robot/pet/behaviour", { action: name }); await loadPet(); }, `Pet: ${label}`)); return b; }));
         const last = (p.recent || []).slice(-1)[0];
         $("mc-pet-log").textContent = `Now: ${p.mode.toLowerCase()}${p.patrol_running ? ", patrol " + p.patrol_phase.toLowerCase() : ""}${p.sensor_feed ? "" : " (sensor feed not connected)"}${last ? " - last: " + last : ""}`;
+        const sensors = p.sensors || {}, streams = sensors.streams || {};
+        const SENSOR_NAMES = { imu: "Motion (IMU)", microphone_direction: "Microphone direction", camera_faces: "Camera (faces)", distance: "Distance & edges", touch: "Touch", bump: "Bumpers", hazard: "Hazard system", battery: "Battery" };
+        $("mc-sensors").replaceChildren(...(Object.keys(streams).length ? Object.entries(streams).map(([key, age]) => {
+          const live = age !== null && age <= 30;
+          return el("span", `${SENSOR_NAMES[key] || key}: ${age === null ? "waiting" : live ? "live" : "last " + Math.round(age) + " s ago"}`, live ? "badge HEALTHY" : "badge");
+        }) : [el("span", sensors.connected === false ? "Sensor feed not connected" : "Simulation (no real sensors)", "badge")]));
       };
       // Drive pad: [label, linear, angular]; held = re-sent every 400 ms, released = stop.
       const PAD = [["↖", 1, 0.6], ["↑", 1, 0], ["↗", 1, -0.6], ["←", 0, 1], ["■", 0, 0], ["→", 0, -1], ["↙", -1, -0.6], ["↓", -1, 0], ["↘", -1, 0.6]];
@@ -891,6 +900,7 @@
       $("mc-autonomy").addEventListener("change", (e) => run(async () => { await post("/api/v1/robot/autonomy", { enabled: e.target.checked }, "PUT"); await loadMotion(); }, e.target.checked ? "Patrol mode on: Misty may move by itself." : "Patrol mode off: Misty moves only when asked."));
       window.addEventListener("mistycare:connected", () => { loadHelp().catch((e) => hub.notice(e.message, true)); loadFaces(); loadMotion().catch(() => {}); loadPet().catch(() => {}); });
       window.addEventListener("mistycare:refresh", loadFaces);
+      window.addEventListener("mistycare:refresh", () => loadPet().catch(() => {}));
       window.addEventListener("mistycare:disconnected", () => { for (const id of ["faces-list", "help-leds", "help-native", "help-tiers", "mc-led-buttons", "mc-reaction-buttons"]) $(id).replaceChildren(el("p", "Disconnected.", "empty")); });
     })();
   </script>

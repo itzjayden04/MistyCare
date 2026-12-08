@@ -473,8 +473,13 @@ class MistyCareApplication:
         assistant.pet = pet
         self.conversation_engine.action_guidance_provider = lambda: motion.prompt_guidance(pet.prompt_actions())
         assistant.reactions.yaw_provider = lambda: pet.head_yaw
+        if robot_mode == "REAL":
+            # Owner request 2026-12-08: all sensors always on. The camera runs face
+            # recognition (which also gives face positions); if that fails, plain
+            # face detection still lets Misty look at people.
+            camera_on = Config.FACE_RECOGNITION_AT_START and faces.set_recognition(True, announce=False).get("success")
+            pet.start(detect_faces=not camera_on)
         if robot_mode == "REAL" and Config.PET_BEHAVIOUR:
-            pet.start()
             pet.start_patrol(assistant.patrol_allowed)  # roams only when patrol mode is on
         self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant,
                               "faces": faces, "announcer": notifications.announcer, "motion": motion,
