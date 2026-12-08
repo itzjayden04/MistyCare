@@ -1,5 +1,6 @@
 """Authenticated, localhost-only FastAPI interface for MistyCare services."""
 
+import threading
 import base64
 import binascii
 import time
@@ -578,6 +579,9 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
         movements = services.get("movements")
         if movements is not None:
             results["movement_routine"] = movements.stop().get("success") is True
+        pet = services.get("pet")
+        if pet is not None:
+            pet.cancel()
         results["motion"] = robot.stop() is True
         speech = services.get("speech_output")
         if speech is not None:
@@ -738,6 +742,27 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     @app.put("/api/v1/robot/autonomy", dependencies=[Depends(require_admin)])
     def set_autonomy(payload: AutonomyRequest, request: Request):
         return _component(request, "motion").set_enabled(payload.enabled)
+
+    @app.get("/api/v1/robot/pet", dependencies=[Depends(require_access_token)])
+    def get_pet(request: Request):
+        return {"success": True, **_component(request, "pet").get_status()}
+
+    @app.put("/api/v1/robot/pet", dependencies=[Depends(require_admin)])
+    def set_pet(payload: AutonomyRequest, request: Request):
+        return _component(request, "pet").set_enabled(payload.enabled)
+
+    @app.post("/api/v1/robot/pet/behaviour", dependencies=[Depends(require_admin)])
+    def run_pet_behaviour(payload: ActionRequest, request: Request):
+        """Start come here / follow me / handshake / look at me (runs in the background)."""
+        pet = _component(request, "pet")
+        if payload.action == "stay":
+            pet.cancel()
+            return {"success": True, "behaviour": "stay"}
+        reason = pet.check(payload.action)
+        if reason:
+            raise HTTPException(status_code=409, detail=f"Not started: {reason}.")
+        threading.Thread(target=pet.run, args=(payload.action,), daemon=True).start()
+        return {"success": True, "behaviour": payload.action}
 
     @app.post("/api/v1/robot/action", dependencies=[Depends(require_admin)])
     def run_robot_action(payload: ActionRequest, request: Request):

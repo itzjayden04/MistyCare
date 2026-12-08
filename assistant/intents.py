@@ -50,7 +50,8 @@ def parse(transcript, now_local=None):
     if not text:
         return {"action": "NONE"}
 
-    if re.search(r"\b(stop|cancel|never mind|nevermind|be quiet|quiet)\b", text):
+    if (re.search(r"\b(stop|cancel|never mind|nevermind|be quiet|quiet|stop following)\b", text)
+            or re.fullmatch(r"(?:(?:ok |okay )?misty )?(?:stay|wait)(?: there| here)?(?: misty)?(?: please)?", text)):
         return {"action": "CONTROL", "control": "CANCEL_CURRENT"}
     if re.search(r"\b(what are you doing|what('s| is) next|my schedule|what('s| is) on|your plan|task list)\b", text):
         return {"action": "CONTROL", "control": "DESCRIBE_PLAN"}
@@ -88,8 +89,19 @@ def parse(transcript, now_local=None):
             return {"action": "TASK", "kind": "ACTIVITY", "title": f"{activity.title()}", "duration": 3,
                     "payload": {"type": "ACTIVITY", "activity": activity,
                                 "topic": topic.group(1)[:100] if topic else None}}
+    pets = (
+        (r"\bfollow (me|us)\b|\bcome with me\b", "follow", "Follow me"),
+        (r"\b(shake|shake my|give me your|give me a) hands?\b|\bhandshake\b", "handshake", "Handshake"),
+        (r"\blook at me\b|\bface me\b|\bturn to me\b|\bturn around\b", "face_person", "Look at me"),
+        (r"\bcome (here|closer|to me|over)\b|\b(go|move|drive|roll) to me\b|\bcome (and )?see me\b", "approach", "Come here"),
+    )
+    for pattern, behaviour, title in pets:
+        if re.search(pattern, text):
+            return {"action": "TASK", "kind": "ROUTINE", "title": title,
+                    "duration": 3 if behaviour == "follow" else 0.5,
+                    "payload": {"type": "PET", "behaviour": behaviour}}
     moves = (
-        (r"\b(move|go|come|roll|drive) (forward|forwards|closer|ahead|here|to me)\b|\bcome (here|closer)\b", "come_closer"),
+        (r"\b(move|go|roll|drive) (forward|forwards|closer|ahead)\b", "come_closer"),
         (r"\b(move|go|roll|drive) back(ward|wards)?\b|\bback up\b", "back_up"),
         (r"\bturn (to the |to your )?left\b", "turn_left"),
         (r"\bturn (to the |to your )?right\b", "turn_right"),

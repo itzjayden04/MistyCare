@@ -302,6 +302,62 @@ def run_tests():
         initialized = False
 
     assert MistyAssistant(robot, NoModel(), SpeechOutputService(robot), TaskTimeline()).start()["success"] is False
+    # ---------------- pet-like behaviour (2026-12-08) ----------------
+    from assistant.motion import MotionController
+    from assistant.pet_behaviour import PetBehaviour, SimulatedSensors
+    import threading as _threading
+    assistant, robot, rec, companion, timeline, notes, said, clock, mono = build()
+    sensors = SimulatedSensors()
+    motion = MotionController(robot, charging_provider=lambda: False, alert_provider=lambda: False,
+                              sleep=lambda s: None)
+    pet = PetBehaviour(robot, sensors, motion=motion, say=assistant._say, sleep=lambda s: None)
+    assistant.motion, assistant.pet = motion, pet
+    assistant.reactions.yaw_provider = lambda: pet.head_yaw
+    sensors.speech = 90 + 20  # "Hello Misty" from 20 deg left: Misty looks there and keeps looking
+    rec.queue = ["look at me"]
+    started = []
+    original_thread = _threading.Thread
+
+    class InlineThread:  # run pet behaviours inline so the test is deterministic
+        def __init__(self, target=None, args=(), daemon=None, **kw):
+            self.target, self.args = target, args
+
+        def start(self):
+            started.append(self.target.__name__)
+            self.target(*self.args)
+
+    import assistant.misty_assistant as _module
+    _module.threading.Thread = InlineThread
+    try:
+        result = assistant.handle_wake()
+        assert robot.head["yaw"] == 20.0, robot.head  # greeting gesture kept the head on the caller
+        assert result["task"]["payload"] == {"type": "PET", "behaviour": "face_person"}
+        assistant.step()
+        assert "_run_pet" in started and said[-1] == "I'm looking at you."
+        # "shake my hand" -> handshake, arm forward then down.
+        rec.queue = ["shake my hand"]
+        mono[0] += 30
+        assistant.handle_wake()
+        assistant.step()  # "look at me" finishes
+        assistant.step()  # handshake starts
+        assert robot.arms == {"left": 90.0, "right": 90.0} and any("Nice to meet you" in t for t in said)
+        # Charging: Misty explains instead of driving.
+        mono[0] += 30
+        assistant.step()
+        motion.charging_provider = lambda: True
+        rec.queue = ["come here"]
+        assistant.handle_wake()
+        assistant.step()
+        assert said[-1] == "Sorry, I can't do that right now: Misty is on its charger.", said[-1]
+        motion.charging_provider = lambda: False
+        # "stay" while following -> Misty stops and says so.
+        pet.mode = "FOLLOW"
+        rec.queue = ["stay"]
+        assistant.handle_wake()
+        assert pet.mode == "IDLE" and said[-1] == "Okay, I'll stay here."
+    finally:
+        _module.threading.Thread = original_thread
+    print("Pet behaviour in the assistant passed.")
     print("ALL ASSISTANT TESTS PASSED.")
 
 

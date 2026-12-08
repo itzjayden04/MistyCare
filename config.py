@@ -127,6 +127,14 @@ class Config:
     # DeepSeek may choose safe, pre-defined moves (wheels only after a clear distance reading).
     AUTONOMOUS_MOVEMENT = os.getenv("AUTONOMOUS_MOVEMENT", "true").strip().lower() != "false"
 
+    # Pet-like behaviour (2026-12-08): turn to the voice, look at faces, come/follow/handshake.
+    PET_BEHAVIOUR = os.getenv("PET_BEHAVIOUR", "true").strip().lower() != "false"
+    # Which speech-direction reading means "straight ahead", and the turn direction.
+    # Calibrate with: python -m tests.hardware_misty_manual doa
+    DOA_FRONT_DEGREES = float(os.getenv("DOA_FRONT_DEGREES", "90") or 90)
+    DOA_LEFT_IS_POSITIVE = os.getenv("DOA_LEFT_IS_POSITIVE", "true").strip().lower() != "false"
+    FACE_LEFT_IS_POSITIVE = os.getenv("FACE_LEFT_IS_POSITIVE", "true").strip().lower() != "false"
+
     # Always-on "Hello Misty" assistant (real robot only).
     ASSISTANT_ENABLED = os.getenv("ASSISTANT_ENABLED", "true").strip().lower() != "false"
 

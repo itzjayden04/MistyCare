@@ -47,6 +47,7 @@ class ReactionEngine:
         self.led_override = led_override  # maps an LED state to another (e.g. stay blue while awake)
         self.last = None
         self.led_state = None
+        self.yaw_provider = None  # keeps the head turned towards the person during gestures
 
     def _charging(self):
         try:
@@ -66,7 +67,13 @@ class ReactionEngine:
         self.led_state = led_state
         calls.append(lambda: led_scheme.apply(self.robot, led_state))
         if head:
-            calls.append(lambda: self.robot.move_head(*head))
+            yaw = head[2]
+            if self.yaw_provider is not None and yaw == 0:
+                try:
+                    yaw = float(self.yaw_provider() or 0)
+                except Exception:
+                    yaw = 0
+            calls.append(lambda: self.robot.move_head(head[0], head[1], yaw))
         if arms:
             calls.append(lambda: self.robot.move_arms(*arms))
         for call in calls:

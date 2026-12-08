@@ -69,7 +69,8 @@ class _Transcription:
 class MistyAssistant:
 
     def __init__(self, robot, recognizer, speech, timeline, companion=None, notifications=None,
-                 movements=None, wake_matcher=None, clock=None, monotonic=None, sleep=None, motion=None):
+                 movements=None, wake_matcher=None, clock=None, monotonic=None, sleep=None, motion=None,
+                 pet=None):
         from scripts.talk_to_misty import is_wake_phrase
         self.robot = robot
         self.recognizer = recognizer
@@ -79,6 +80,7 @@ class MistyAssistant:
         self.notifications = notifications
         self.movements = movements
         self.motion = motion
+        self.pet = pet  # pet-like behaviour: turn to the voice, look at people, follow
         self.is_wake = wake_matcher or is_wake_phrase
         self.reactions = ReactionEngine(robot, charging_provider=self._is_charging, led_override=self._led_for)
         self.awake_until = 0.0
@@ -215,6 +217,7 @@ class MistyAssistant:
             return False
         if self.is_wake(text) and len(text.split()) <= 3:
             self._wake_up()
+            self._turn_to_caller()
             self.reactions.react("WAKE_GREET")
             self._say_and_wait("Yes? I'm listening.")
             self.reactions.react("LISTENING")
@@ -261,6 +264,7 @@ class MistyAssistant:
         self._wake_up()
         current = self.timeline.current()
         self._set_state("GREETING")  # wake-word listening pauses until the request is heard
+        self._turn_to_caller()
         self.reactions.react("WAKE_GREET")  # happy face + wave, cyan: "I heard you, I'm answering"
         prompt = (f"Yes? I'm working on {current['title'].lower()}. What do you need?"
                   if current else "Hi! What can I do for you?")
@@ -312,11 +316,16 @@ class MistyAssistant:
         control = intent["control"]
         if control == "CANCEL_CURRENT":
             current = self.timeline.current()
+            moving = self.pet is not None and self.pet.mode != "IDLE"
+            if moving:
+                self.pet.cancel()
             if current:
                 self.speech.stop()
                 self.timeline.cancel(current["id"])
                 self.busy_until = 0
-                self._say_and_wait("Okay, stopped.")
+                self._say_and_wait("Okay, I'll stay here." if moving else "Okay, stopped.")
+            elif moving:
+                self._say_and_wait("Okay, I'll stay here.")
             else:
                 self._say_and_wait("There's nothing to stop.")
         elif control == "DESCRIBE_PLAN":
@@ -365,9 +374,16 @@ class MistyAssistant:
             self.go_to_sleep()
         if self.state == "LISTENING":
             return  # hold the plan while the user is talking to Misty
+        if self.pet is not None and self.state in ("IDLE", "WORKING") and not self._speaking():
+            try:
+                self.pet.idle_tick(self.is_awake())
+            except Exception as exc:
+                handle_error("Assistant.Pet", exc)
         for event, task in self.timeline.tick():
             if event == "PAUSED":
                 self.stats["interruptions"] += 1
+                if self.pet is not None:
+                    self.pet.cancel()
                 self.speech.stop()
                 self.busy_until = 0
                 self.reactions.react("PAUSED")
@@ -391,7 +407,7 @@ class MistyAssistant:
             self.reactions.react("RESUMED")
             self._say(f"Now, back to {task.title.lower()}. {payload['spoken']}")
             return
-        text, moment, action = None, "SPEAKING", None
+        text, moment, action, pet_job = None, "SPEAKING", None, None
         try:
             if kind == "CHAT" and self.companion is not None:
                 self.reactions.react("THINKING")
@@ -418,6 +434,8 @@ class MistyAssistant:
                                 "or ask someone nearby for help."), "PANIC"
                 self._notify("Help request heard by Misty.", "CRITICAL", "SAFETY")
             elif kind == "SAFETY_ALERT":
+                if self.pet is not None:
+                    self.pet.cancel()
                 text = ALERT_SPEECH.get(task.kind, ALERT_SPEECH["SAFETY"])
                 moment = ALERT_MOMENT.get(task.kind, "ALERT")
             elif kind == "CHARGING":
@@ -427,6 +445,27 @@ class MistyAssistant:
                 check = self.motion.check(move)
                 if check is None:
                     threading.Thread(target=self.motion.perform, args=(move,), daemon=True).start()
+                    text, moment = "Okay!", "SPEAKING"
+                else:
+                    text, moment = self.motion.explain(check), "WORRIED"
+            elif kind == "PET" and self.pet is not None:
+                behaviour = payload.get("behaviour")
+                check = self.pet.check(behaviour)
+                if check is None:
+                    text = self.pet.SPOKEN.get(behaviour)
+                    moment = "GREET_FRIEND" if behaviour == "handshake" else "SPEAKING"
+                    if behaviour == "follow":
+                        self.busy_until = self._mono() + 180  # the task ends when following ends
+                    pet_job = behaviour  # starts after the reaction, so gestures don't overwrite it
+                else:
+                    text, moment = f"Sorry, I can't do that right now: {check}.", "WORRIED"
+            elif kind == "PET" and self.motion is not None:
+                # No pet sensors (e.g. simulation without them): fall back to a simple move.
+                fallback = {"approach": "come_closer", "face_person": "look_around",
+                            "handshake": "wave", "follow": "come_closer"}.get(payload.get("behaviour"), "nod")
+                check = self.motion.check(fallback)
+                if check is None:
+                    threading.Thread(target=self.motion.perform, args=(fallback,), daemon=True).start()
                     text, moment = "Okay!", "SPEAKING"
                 else:
                     text, moment = self.motion.explain(check), "WORRIED"
@@ -449,11 +488,37 @@ class MistyAssistant:
             text = "Sorry, something went wrong with that."
         payload["spoken"] = text
         self.reactions.react(moment)
+        busy = self.busy_until
         self._say(text)
-        if action and self.motion is not None:
+        self.busy_until = max(self.busy_until, busy)
+        if pet_job:
+            threading.Thread(target=self._run_pet, args=(pet_job,), daemon=True).start()
+        if action and self.pet is not None and action in dict(self.pet.PROMPT_ACTIONS):
+            # DeepSeek chose a pet behaviour (come over, face the person, handshake).
+            if self.pet.check(action) is None:
+                threading.Thread(target=self._run_pet, args=(action,), daemon=True).start()
+        elif action and self.motion is not None:
             # Move while talking; the motion controller runs every safety check
             # and says why if it refuses a wheel move.
             threading.Thread(target=self.motion.perform, args=(action, True), daemon=True).start()
+
+    def _run_pet(self, behaviour):
+        result = self.pet.run(behaviour)
+        if behaviour == "follow":
+            self.busy_until = self._mono()  # following ended: finish the task
+        if behaviour == "approach" and isinstance(result, dict) and not result.get("success"):
+            self._say("I couldn't come any closer safely.")
+        return result
+
+    def _turn_to_caller(self):
+        """Pet-like: face whoever said "Hello Misty" (by the voice direction)."""
+        if self.pet is None or not self.pet.enabled:
+            return False
+        try:
+            return self.pet.turn_to_voice()
+        except Exception as exc:
+            handle_error("Assistant.Pet", exc)
+            return False
 
     def raise_detection(self, detection_type, severity, event_id):
         """A safety detection becomes a tier-1 timeline task so Misty reacts at once."""

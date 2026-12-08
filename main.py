@@ -18,6 +18,8 @@ from assistant.misty_assistant import MistyAssistant
 from assistant.announcer import Announcer
 from assistant.faces import FaceService
 from assistant.motion import MotionController
+from assistant.pet_behaviour import PetBehaviour, SimulatedSensors
+from robot.misty_sensors import MistySensorFeed
 from assistant.notifications import NotificationCenter
 from assistant.task_store import TaskStore
 from assistant.timeline import TaskTimeline
@@ -457,8 +459,25 @@ class MistyCareApplication:
         self.conversation_engine.action_guidance_provider = motion.prompt_guidance
         faces = FaceService(self.robot, notifications=notifications,
                             detection_pipeline=self.services.get("detection_pipeline"))
+        # Pet-like behaviour (2026-12-08): turn to the voice, look at people, come/follow/handshake.
+        if robot_mode == "REAL" and getattr(self.robot, "pubsub_url", None):
+            sensors = MistySensorFeed(self.robot.pubsub_url)
+        else:
+            sensors = SimulatedSensors()
+        pet = PetBehaviour(
+            self.robot, sensors, motion=motion, say=speech_output.speak,
+            doa_front=Config.DOA_FRONT_DEGREES, doa_left_positive=Config.DOA_LEFT_IS_POSITIVE,
+            face_left_positive=Config.FACE_LEFT_IS_POSITIVE,
+        )
+        pet.enabled = Config.PET_BEHAVIOUR
+        assistant.pet = pet
+        self.conversation_engine.action_guidance_provider = lambda: motion.prompt_guidance(pet.prompt_actions())
+        assistant.reactions.yaw_provider = lambda: pet.head_yaw
+        if robot_mode == "REAL" and Config.PET_BEHAVIOUR:
+            pet.start()
         self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant,
-                              "faces": faces, "announcer": notifications.announcer, "motion": motion})
+                              "faces": faces, "announcer": notifications.announcer, "motion": motion,
+                              "pet": pet})
         if robot_mode == "REAL" and Config.ASSISTANT_ENABLED:
             started = assistant.start()
             if not started.get("success"):
@@ -654,6 +673,12 @@ class MistyCareApplication:
         assistant = self.services.get("assistant")
         if assistant is not None:
             assistant.stop()
+        pet = self.services.get("pet")
+        if pet is not None:
+            pet.cancel()
+            stopper = getattr(pet.sensors, "stop", None)
+            if callable(stopper):
+                stopper()
         for name in ("faces", "announcer"):
             service = self.services.get(name)
             if service is not None:

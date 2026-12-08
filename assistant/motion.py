@@ -68,10 +68,10 @@ class MotionController:
         self.history = []
 
     # ------------------------------------------------------------------
-    def prompt_guidance(self):
-        """Menu shown to DeepSeek (only moves that could currently run)."""
+    def prompt_guidance(self, extra=None):
+        """Menu shown to DeepSeek (only moves that could currently run); extra = [(name, description)]."""
         names = [n for n, (_, wheels, _, _) in ACTIONS.items() if self.enabled or not wheels]
-        menu = "; ".join(f"{n} ({ACTIONS[n][0]})" for n in names)
+        menu = "; ".join([f"{n} ({ACTIONS[n][0]})" for n in names] + [f"{n} ({d})" for n, d in (extra or [])])
         return ("You are inside a small robot that can move. If a movement would make your reply feel more "
                 "natural, add exactly one tag at the very end of the reply, like [action: nod]. Choose only from: "
                 f"{menu}. Use at most one tag, only when it fits, and never mention the tag in words.")

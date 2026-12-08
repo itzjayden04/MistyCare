@@ -7,6 +7,9 @@ Run from the project folder, with Misty on the same Wi-Fi and MISTY_IP in .env:
     python -m tests.hardware_misty_manual listen    # light turns blue: speak for 6 s, see what Misty heard
     python -m tests.hardware_misty_manual move --i-am-watching
         # tiny left/right turns at the capped speed. Clear the floor around Misty first.
+    python -m tests.hardware_misty_manual doa       # no driving: which way is "front" for voices and faces
+    python -m tests.hardware_misty_manual pet --i-am-watching
+        # say "Hello Misty" from Misty's side: it turns its head/body towards you
 """
 
 import sys
@@ -19,6 +22,31 @@ from robot.misty_real import MistyRealRobot
 def step(label, ok):
     print(f"  {'OK  ' if ok else 'FAIL'} {label}")
     return ok
+
+
+def _mic_free():
+    """Misty can only record one thing at a time."""
+    import requests as _requests
+    try:
+        if _requests.get("http://127.0.0.1:8000/health", timeout=1).ok:
+            raise SystemExit("MistyCare is running and already using Misty's microphone. "
+                             "Stop it (Ctrl+C in its terminal) and run this check again.")
+    except _requests.RequestException:
+        pass
+
+
+def _voice_from(robot, feed, where, seconds=4):
+    """Record while the person talks from one side; return the strongest direction seen."""
+    input(f"  Stand about 1 m to Misty's {where} and press Enter, then talk/count for {seconds} s...")
+    feed.speech = None
+    robot.record_audio(seconds)  # source tracking reports while Misty records
+    speech, last = feed.speech, feed.last_doa
+    if speech:
+        print(f"    {where}: voice peak at {speech[0]:.0f} deg (strength {speech[1]:.0f}); "
+              f"Misty's own estimate {last and last.get('speech_degree')}")
+        return speech[0]
+    print(f"    {where}: no voice direction received")
+    return None
 
 
 def main():
@@ -48,13 +76,7 @@ def main():
             time.sleep(1.2)
             results.append(step("stop speaking", robot.stop_speaking()))
         elif stage == "listen":
-            try:  # Misty can only record one thing at a time.
-                import requests as _requests
-                if _requests.get("http://127.0.0.1:8000/health", timeout=1).ok:
-                    raise SystemExit("MistyCare is running and already using Misty's microphone. "
-                                     "Stop it (Ctrl+C in its terminal) and run this check again.")
-            except _requests.RequestException:
-                pass
+            _mic_free()
             from speech import SpeechToTextService
             from speech.audio_convert import to_mono_pcm16
             stt = SpeechToTextService(Config.SPEECH_MODEL_PATH or None)
@@ -79,8 +101,53 @@ def main():
                 results.append(step(label, robot.move(0.0, angular)))
                 time.sleep(1.4)  # long enough to see; Misty auto-stops at 1.5 s
                 results.append(step("stop", robot.stop()))
+        elif stage == "doa":
+            _mic_free()
+            from assistant.pet_behaviour import wrap
+            from robot.misty_sensors import MistySensorFeed
+            feed = MistySensorFeed(robot.pubsub_url)
+            feed.start()
+            time.sleep(2)
+            results.append(step("sensor feed connected", feed.connected))
+            front = _voice_from(robot, feed, "front")
+            left = _voice_from(robot, feed, "left (Misty's own left)")
+            results.append(step("voice directions received", front is not None and left is not None))
+            if front is not None and left is not None:
+                print("\n  Put these in .env:")
+                print(f"    DOA_FRONT_DEGREES={front:.0f}")
+                print(f"    DOA_LEFT_IS_POSITIVE={'true' if wrap(left - front) > 0 else 'false'}")
+            results.append(step("face detection on", robot.set_face_detection(True)))
+            input("  Stand in front of Misty's camera, then step a little to Misty's LEFT, and press Enter...")
+            time.sleep(2)
+            face = feed.recent_face(max_age=3)
+            results.append(step("face seen", face is not None))
+            if face:
+                print(f"    face bearing {face['bearing']:.1f}, elevation {face['elevation']:.1f}")
+                print(f"    FACE_LEFT_IS_POSITIVE={'true' if face['bearing'] > 0 else 'false'}")
+            print(f"  IMU yaw now: {feed.yaw}")
+            results.append(step("IMU yaw received", feed.yaw is not None))
+            feed.stop()
+        elif stage == "pet":
+            if "--i-am-watching" not in sys.argv:
+                raise SystemExit("This stage turns Misty. Add --i-am-watching and clear the area first.")
+            _mic_free()
+            from assistant.pet_behaviour import PetBehaviour
+            from robot.misty_sensors import MistySensorFeed
+            feed = MistySensorFeed(robot.pubsub_url)
+            feed.start()
+            time.sleep(2)
+            pet = PetBehaviour(robot, feed, doa_front=Config.DOA_FRONT_DEGREES,
+                               doa_left_positive=Config.DOA_LEFT_IS_POSITIVE,
+                               face_left_positive=Config.FACE_LEFT_IS_POSITIVE)
+            input("  Stand at Misty's side about 1 m away, press Enter, then say \"Hello Misty\"...")
+            robot.record_audio(4)
+            print(f"  voice angle (+ = Misty's left): {pet.voice_angle()}")
+            print(f"  front clearance: {feed.clearance('front')}")
+            results.append(step("turned towards the voice", pet.turn_to_voice()))
+            print("  " + " | ".join(pet.log))
+            feed.stop()
         elif stage != "read":
-            raise SystemExit("Stage must be read, visual, speech, listen or move.")
+            raise SystemExit("Stage must be read, visual, speech, listen, move, doa or pet.")
     finally:
         robot.stop()  # always leave Misty stopped
     passed = sum(results)

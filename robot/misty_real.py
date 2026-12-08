@@ -272,6 +272,11 @@ class MistyRealRobot(RobotInterface):
         path = "/api/faces/recognition/start" if enabled else "/api/faces/recognition/stop"
         return self.connected and self._ok("POST", path)
 
+    def set_face_detection(self, enabled):
+        """Where faces are (bearing/elevation) without identifying anyone."""
+        path = "/api/faces/detection/start" if enabled else "/api/faces/detection/stop"
+        return self.connected and self._ok("POST", path)
+
     # Range sensors look ahead/behind; edge sensors look down for drop-offs.
     TOF_RANGE = {"front": {"Center", "Left", "Right"}, "back": {"Back"}}
     TOF_EDGE = {"front": {"DownFrontLeft", "DownFrontRight"}, "back": {"DownBackLeft", "DownBackRight"}}

@@ -136,7 +136,7 @@ def run_tests():
 
     # Direct movement commands and spoken reasons when Misty refuses.
     from assistant import intents
-    for said, move in (("move forward", "come_closer"), ("come here misty", "come_closer"),
+    for said, move in (("move forward", "come_closer"), ("go closer misty", "come_closer"),
                        ("misty move backward", "back_up"), ("turn left please", "turn_left")):
         assert intents.parse(said)["payload"] == {"type": "MOVE", "action": move}, said
     assert "29 centimetres in front of me" in MotionController.explain("obstacle 0.29 m front")

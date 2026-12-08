@@ -55,6 +55,7 @@ The previous Codex version of this file renumbered everything into "Phases" and 
 | 2026-12-01 | New `test_system_scenarios_manual` (13.4–13.6) and `test_governance_manual` (12.x); `python -m tests.run_all_tests` | 44 passed, 0 failed, 3 live tests skipped. |
 | 2026-12-01 | Installed vosk 0.3.45 and reportlab 4.5.1; added the standard retention policy and scheduler | 44 passed (the PDF export now renders in the test). |
 | 2026-12-01 | `compileall` across the project; FastAPI `create_app()` / OpenAPI build (69 routes); unauthenticated request → 401 | Pass |
+| 2026-12-08 | New `test_pet_behaviour_manual` (pet-like autonomy P1–P8) plus `python -m tests.run_all_tests` | 51 passed, 0 failed, 3 live tests skipped. |
 
 How to run a test: `python -m tests.<test_name>` from the project root inside `.venv`. To avoid touching `data/mistycare.db`, set `DATABASE_PATH` to an absolute scratch path first.
 
@@ -325,6 +326,22 @@ The sequence is the intended order, not a strict dependency graph. 🔷 items mo
 | S5 | Manual controls in the dashboard | ✅ browser | **Manual control** page: type a request, ask Misty to listen now, make Misty say something, stop speaking, head and arm sliders, LED-state and reaction buttons, safe stop. |
 | | Test | | `tests/test_faces_status_manual.py`; 49 offline tests pass. Not yet tried on the real robot. |
 | S6 | Misty moves by itself, chosen by DeepSeek, without hitting anything | ✅ offline | `assistant/motion.py`. DeepSeek may end a reply with one `[action: …]` tag from a fixed menu (nod, shake head, tilt head, look around, wave, raise arms, shrug, hug pose, turn left/right, come closer, back up, wiggle, dance); the tag is never spoken. Wheel moves need a valid time-of-flight reading of at least 0.5 m in that direction (read from Misty's sensors over its WebSocket), a 10 s gap since the last wheel move, not charging, no active safety alert, and autonomy switched on (`AUTONOMOUS_MOVEMENT`, dashboard toggle). Speed is capped at 20 %, each step is at most 1.2 s, and every move ends in a stop. Misty's bump and drop-off sensors still apply. `tests/test_motion_manual.py`. Not yet tried on the real robot. |
+
+## Owner request 2026-12-08: pet-like autonomy
+
+"Let it move freely like a pet ... face the person when we call it ... look at the user, shake hands, drive towards the user, follow the user ... autonomy and automation, not a command-only robot."
+
+| # | Behaviour | Status | Notes |
+| --- | --- | --- | --- |
+| P1 | Turn towards whoever says "Hello Misty" | ✅ offline, ⏳ calibrate on robot | `assistant/pet_behaviour.py` + live sensor feed `robot/misty_sensors.py` (one WebSocket: IMU yaw, voice direction, face position, distance/edge sensors). Voice direction = peak of Misty's `voiceActivityPolar` (its `degreeOfArrivalSpeech` stayed at 90 on the owner's robot); room noise is ignored by needing the peak to stand ≥ 25 above the average. Within 25° Misty just turns its head; beyond that it glances, then turns its whole body using the IMU, then looks straight on. Which angle is "front" is set by `DOA_FRONT_DEGREES` / `DOA_LEFT_IS_POSITIVE`; run `python -m tests.hardware_misty_manual doa` to measure them. |
+| P2 | Look at the person | ✅ offline | Misty's face *detection* (where faces are, no identity) keeps the head on the nearest face while awake; reactions keep that head direction during gestures. `FACE_LEFT_IS_POSITIVE` from the `doa` stage. |
+| P3 | Come here / drive towards the user | ✅ offline | "Come here", "come to me". Faces the person, then rolls forward in 0.8 s steps, re-checking distance and drop-off sensors before every step; stops at about 0.75 m or at anything closer; no data = no drive. |
+| P4 | Follow me | ✅ offline | "Follow me" / "come with me". Keeps turning towards the face and steps forward while there is more than 0.75 m free; "stop", "stay" or any alert ends it at once; gives up after 20 s without a face ("I lost you. I'll wait here."), 3 minutes at most. DeepSeek can't start this on its own. |
+| P5 | Handshake | ✅ offline | "Shake my hand". Faces the person, right arm out for 3 s, "Nice to meet you!", arm down. |
+| P6 | Signs of life | ✅ offline | While awake and idle: glances, head tilts, a look towards new voices every 15–35 s; while resting (purple): a small sleepy head move every 2–5 min. Nothing runs while Misty is speaking, listening or moving. |
+| P7 | Misty decides by itself | ✅ offline | DeepSeek may now also choose `face_person`, `approach` or `handshake` at the end of a reply (same safety checks); its existing move menu still applies. |
+| P8 | Controls | ✅ offline | Dashboard **Manual control → Pet behaviour**: on/off, come here, follow me, shake hands, look at me, stay. API `GET/PUT /api/v1/robot/pet`, `POST /api/v1/robot/pet/behaviour`; **Safe stop** also ends them. `PET_BEHAVIOUR=false` in `.env` turns it all off. |
+| | Test | | `tests/test_pet_behaviour_manual.py` and a new section in `tests/test_misty_assistant_manual.py`; 51 offline tests pass. Hardware stages: `doa` (no driving) and `pet --i-am-watching`. Not yet tried on the real robot. |
 
 # Codex work audit (2026-12-01)
 
