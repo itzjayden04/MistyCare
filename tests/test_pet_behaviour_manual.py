@@ -74,9 +74,9 @@ def run_tests():
     assert abs(wrap(sensors.yaw - 0)) >= 90
     print("Turn to voice passed.")
 
-    # Boxed in (front 0.2 m): no body turn, head only, and Misty says why in the log.
+    # Touching something in front (4 cm): no body turn, head only, and Misty says why in the log.
     pet, robot, sensors, *_ = make()
-    sensors.front = 0.2
+    sensors.front = 0.04
     sensors.speech = 90 + 150
     assert pet.turn_to_voice() is False and not any(e[0] == "move" for e in robot.log)
     assert "could not turn safely" in pet.log[-1]
@@ -316,9 +316,16 @@ def run_tests():
     assert pet.patrol_step() == "turned away"
     robot.move = original_move
     assert [e for e in robot.log if e[0] == "move"][0] == ("move", -0.6, 0.0)
-    sensors.front, sensors.back = 0.1, 0.1  # boxed in: rest instead of forcing it
+    sensors.front, sensors.back = 0.03, 0.1  # touching in front, wall behind: rest instead of forcing it
     sensors.left = sensors.right = None
     assert pet.patrol_step() == "boxed in" and pet._phase == "REST" and pet.mode == "IDLE"
+    # Owner case 2026-12-09: something 10 cm ahead, wall 27 cm behind -> still turns away.
+    pet._phase, pet._phase_until = "ROAM", pet._mono() + 30
+    sensors.front, sensors.back = 0.1, 0.27
+    robot.log.clear()
+    assert pet.patrol_step() == "turned away"
+    moves = [e for e in robot.log if e[0] == "move"]
+    assert moves[0][1] < 0 and any(m[1] == 0 and m[2] != 0 for m in moves)  # backs up a little, then turns
     sensors.front = None
     pet._phase, pet._phase_until = "ROAM", clock[0] + 30
     assert pet.patrol_step() == "no data" and robot.log[-1] == ("stop",)

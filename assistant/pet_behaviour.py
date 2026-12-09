@@ -40,7 +40,11 @@ from monitoring.logger import setup_logger
 
 logger = setup_logger("MistyCare.Pet")
 
-TURN_CLEARANCE_M = 0.25
+# Turning in place doesn't move Misty forward, so only something practically touching
+# the front blocks it (owner 2026-12-09: with 0.25 m Misty refused every turn next to
+# furniture and its tracks never moved). Misty's bumpers and hazard stop still apply.
+TURN_CLEARANCE_M = 0.05
+BACK_UP_CLEARANCE_M = 0.25  # room needed behind to reverse a little
 FOLLOW_DISTANCE_M = 0.75  # open space reads 0.8-0.9 m on the real robot
 FOLLOW_TIMEOUT_S = 20
 MIN_ROAM_M = 0.5     # patrol: closer than this -> stop and turn away
@@ -514,7 +518,7 @@ class PetBehaviour:
             back = self.sensors.clearance("back")
             # Step back first from an edge, or when too close to turn (otherwise Misty
             # would stay stuck in front of a wall for ever).
-            if (front == 0.0 or front < TURN_CLEARANCE_M) and back is not None and back >= 0.4:
+            if (front == 0.0 or front < 0.25) and back is not None and back >= BACK_UP_CLEARANCE_M:
                 self._drive(-1.0, 0.0)
                 self._sleep(0.6)
                 self.robot.stop()
