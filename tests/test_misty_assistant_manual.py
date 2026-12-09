@@ -437,6 +437,44 @@ def run_tests():
     assistant.handle_wake()
     assert said[-1].startswith("I can see a person and a chair"), said[-1]
     print("Patrol and perception by voice passed.")
+
+    # Start-up: awake and blue straight away; purple only after 10 quiet minutes (2026-12-09).
+    import assistant.misty_assistant as _module2
+    from assistant import led_scheme as _leds
+
+    class Idle:
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            pass
+
+        def is_alive(self):
+            return True
+
+        def join(self, timeout=None):
+            pass
+
+    assistant, robot, rec, companion, timeline, notes, said, clock, mono = build()
+    real_thread = _module2.threading.Thread
+    _module2.threading.Thread = Idle
+    try:
+        assert assistant.start()["success"]
+    finally:
+        _module2.threading.Thread = real_thread
+    blue, purple = _leds.SCHEME["LISTENING"][0], _leds.SCHEME["IDLE"][0]
+    assert assistant.is_awake() and robot.led_log[-1] == tuple(blue), robot.led_log[-1]
+    motion = MotionController(robot, enabled=True, sleep=lambda s: None)
+    assistant.motion = motion
+    assistant._battery_cache = {"charge_percent": 80, "is_charging": False}
+    assert assistant.patrol_allowed() is True  # patrols while blue
+    mono[0] += 9 * 60
+    assistant.step()
+    assert assistant.is_awake() and robot.led_log[-1] == tuple(blue)
+    mono[0] += 61
+    assistant.step()
+    assert not assistant.is_awake() and robot.led_log[-1] == tuple(purple)
+    print("Starts awake (blue) passed.")
     print("ALL ASSISTANT TESTS PASSED.")
 
 

@@ -401,4 +401,4 @@ The sequence is the intended order, not a strict dependency graph. 🔷 items mo
 | S5 | Sensors always on | ✅ offline | Face/object detectors and face recognition are switched on again at every sensor-feed reconnect (survives a Misty restart); camera checks can no longer be switched off from the dashboard/API. |
 | S6 | Perception and reactions | ✅ offline | `assistant/perception.py`: greets people it knows by name (30 min), stops wandering to look at a person, says hello to cats/dogs (10 min), explains safety stops; silent while talking/listening/busy. "What do you see?" answers from the live sensors. Dashboard **Manual control → What Misty perceives**; `GET /api/v1/perception`. |
 | S7 | Conversation log | ✅ offline | **Conversation data** moved from Personalisation to Manual control, with a **View** button that shows the messages. |
-
+| S8 | Blue whenever awake, also while patrolling | ✅ offline | Misty now starts awake (blue) instead of resting (purple), and stays blue, patrolling or not, until 10 minutes pass without a spoken command; then purple ("Hello Misty" only). Patrol runs in both colours. |

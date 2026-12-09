@@ -119,10 +119,14 @@ class MistyAssistant:
         for thread in self._threads:
             thread.start()
         self._set_state("IDLE")
-        self.reactions.react("IDLE")
+        # Owner 2026-12-09: Misty starts awake (blue, listening for requests) and only goes
+        # purple ("Hello Misty" only) after 10 minutes without a spoken command, patrolling or not.
+        self._wake_up()
+        self._last_activity = -1e9  # nobody has talked yet: patrol may start straight away
+        self.reactions.react("IDLE")  # shown blue while awake
         if self.notifications is not None:
-            self.notifications.notify("Misty is listening for \"Hello Misty\".", level="SUCCESS",
-                                      category="ASSISTANT", speak="I'm ready. Say Hello Misty when you need me.")
+            self.notifications.notify("Misty is awake and listening (blue).", level="SUCCESS",
+                                      category="ASSISTANT", speak="I'm ready and listening.")
         return {"success": True, "message": "Assistant started."}
 
     def stop(self, timeout=8):
