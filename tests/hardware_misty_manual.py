@@ -169,8 +169,27 @@ def main():
             results.append(step("pictures from Misty's camera", True))
             results.append(step("a person was seen", seen > 0))
             print("  torso angle: about 0 = upright, 90 = lying down")
+        elif stage == "objects":
+            # Misty's on-board object detector (2026-12-09): real time, results over the WebSocket.
+            from robot.misty_sensors import MistySensorFeed
+            feed = MistySensorFeed(robot.pubsub_url)
+            feed.start()
+            time.sleep(2)
+            results.append(step("sensor feed connected", feed.connected))
+            results.append(step("object detection started on Misty", robot.set_object_detection(True)))
+            print("  Hold a cup or bottle in front of Misty, or stand 1-2 m away. Watching for 15 s...")
+            seen = {}
+            for _ in range(15):
+                time.sleep(1)
+                for label, item in feed.recent_objects(max_age=2).items():
+                    seen[label] = max(seen.get(label, 0), item.get("confidence") or 0)
+                print("    now:", ", ".join(feed.recent_objects(max_age=2)) or "-")
+            results.append(step("objects recognised", bool(seen)))
+            print(f"  recognised: {seen}")
+            print(f"  face detection still on (re-started): {robot.set_face_detection(True)}")
+            feed.stop()
         elif stage != "read":
-            raise SystemExit("Stage must be read, visual, speech, listen, move, doa, vision or pet.")
+            raise SystemExit("Stage must be read, visual, speech, listen, move, doa, vision, objects or pet.")
     finally:
         robot.stop()  # always leave Misty stopped
     passed = sum(results)

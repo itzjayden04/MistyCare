@@ -287,6 +287,17 @@ class MistyRealRobot(RobotInterface):
         except (ValueError, TypeError):
             return None
 
+    def set_object_detection(self, enabled, min_confidence=0.55):
+        """Misty's own on-board object detector (80 everyday things: person, chair, cup, ...).
+
+        It runs on the robot in real time; results arrive on the WebSocket as
+        ObjectDetection events, so no pictures have to travel over Wi-Fi."""
+        if not enabled:
+            return self.connected and self._ok("POST", "/api/objects/detection/stop")
+        return self.connected and self._ok("POST", "/api/objects/detection/start",
+                                           {"MinimumConfidence": float(min_confidence), "ModelId": 0,
+                                            "MaxTrackHistory": 3})
+
     def set_face_detection(self, enabled):
         """Where faces are (bearing/elevation) without identifying anyone."""
         path = "/api/faces/detection/start" if enabled else "/api/faces/detection/stop"

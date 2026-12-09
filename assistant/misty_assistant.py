@@ -41,6 +41,7 @@ SPEECH_START_LATENCY = 1.2
 LOW_BATTERY = 20
 CRITICAL_BATTERY = 10
 BATTERY_CHECK_SECONDS = 300
+PATROL_AFTER_TALK_S = 45  # while awake, patrol waits this long after the last conversation
 BATTERY_REMIND_MINUTES = 30
 
 
@@ -81,6 +82,8 @@ class MistyAssistant:
         self.movements = movements
         self.motion = motion
         self.pet = pet  # pet-like behaviour: turn to the voice, look at people, follow
+        self.perception = None  # everything Misty senses, put together (2026-12-09)
+        self._last_activity = -1e9
         self.is_wake = wake_matcher or is_wake_phrase
         self.reactions = ReactionEngine(robot, charging_provider=self._is_charging, led_override=self._led_for)
         self.awake_until = 0.0
@@ -193,6 +196,7 @@ class MistyAssistant:
 
     def _wake_up(self):
         self.awake_until = self._mono() + AWAKE_MINUTES * 60
+        self._last_activity = self._mono()
 
     def go_to_sleep(self, announce=True):
         self.awake_until = 0.0
@@ -336,10 +340,38 @@ class MistyAssistant:
             self._say_and_wait(f"My battery is at {battery['charge_percent']} percent."
                                if battery and battery.get("charge_percent") is not None
                                else "I can't read my battery right now.")
+        elif control == "PATROL_ON":
+            self._patrol(True)
+        elif control == "PATROL_OFF":
+            self._patrol(False)
+        elif control == "DESCRIBE_SEEN":
+            self._say_and_wait(self.perception.describe() if self.perception is not None
+                               else "I can't use my sensors right now.")
         elif control == "ASK_TIME":
             self._say_and_wait("When should I remind you? Say Hello Misty and include a time, "
                                "like in ten minutes, or at three p m.")
         return {"handled": True, "control": control}
+
+    def _patrol(self, on):
+        """Voice switch for patrol mode (owner 2026-12-09: "go into patrol mode")."""
+        if self.motion is None:
+            self._say_and_wait("I can't drive right now.")
+            return
+        self.motion.set_enabled(on)
+        if not on:
+            if self.pet is not None:
+                self.pet.pause_patrol()
+            self._say_and_wait("Okay, patrol mode is off. I'll stay here unless you ask me to move.")
+            return
+        if self._is_charging():
+            self._say_and_wait("Patrol mode is on. I'm on my charger, so I'll start wandering "
+                               "once I'm taken off it.")
+            return
+        self._say_and_wait("Okay, patrol mode is on. I'll wander around and keep an eye on things. "
+                           "Say Hello Misty, stop patrol, when you want me to stay.")
+        self._last_activity, self._roam_after_reply = -1e9, True  # start now, not 45 s after the talk
+        if self.pet is not None:
+            self.pet.roam_now()
 
     def describe_plan(self):
         view = self.timeline.view(hours=12)
@@ -559,9 +591,10 @@ class MistyAssistant:
             return "patrol mode is off"
         if not any(t.is_alive() for t in self._threads):
             return "the assistant isn't running"
-        if self.is_awake():
-            left = max(0, round(self.awake_until - self._mono()))
-            return f"Misty is awake after \"Hello Misty\" (rests in {left // 60} min {left % 60} s)"
+        # Awake (blue) no longer blocks roaming for 10 minutes: only right after talking.
+        quiet = self._mono() - self._last_activity
+        if self.is_awake() and quiet < PATROL_AFTER_TALK_S:
+            return f"Misty just talked with someone (wanders again in {round(PATROL_AFTER_TALK_S - quiet)} s)"
         if self.timeline.current():
             return "Misty is doing a task"
         if self.state != "IDLE" or self._speaking():
@@ -654,6 +687,10 @@ class MistyAssistant:
             self._sleep(0.2)
 
     def _back_to_rest(self):
+        if getattr(self, "_roam_after_reply", False):
+            self._roam_after_reply = False  # "start patrol": wander now, don't wait after the talk
+        else:
+            self._last_activity = self._mono()
         if self.timeline.current():
             self._set_state("WORKING")
             self.reactions.react("WORKING")

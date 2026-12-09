@@ -389,3 +389,16 @@ The sequence is the intended order, not a strict dependency graph. 🔷 items mo
 - Codex stopped working on 9.2.4 partway through and implemented simulation code across branches 2–9, 12 and 13 in a single pass. **It added no test files.**
 - It introduced a start-up regression (`Config.BASE_DIR`), now fixed.
 - Its version of this roadmap described its own work as untested; that was accurate. Its numbering was inconsistent with the master roadmap and has been replaced.
+
+## Owner request 2026-12-09: perception, objects, patrol by voice, conversation log
+
+| # | Item | Status | Notes |
+|---|------|--------|-------|
+| S1 | Patrol by voice | ✅ offline | "go into patrol mode" / "patrol the house" / "stop patrol" switch patrol mode (it used to go to the AI chat, which answered "I don't have a patrol mode"). Starts a wander at once; on the charger Misty says it will start once taken off. Awake (blue) now holds patrol back only 45 s after the last conversation instead of 10 minutes. |
+| S2 | AI knows Misty's body | ✅ offline | DeepSeek prompt gets Misty's real abilities (camera, objects, sensors, patrol, find/follow/come) and a live sensor summary, so it no longer says it lacks them. |
+| S3 | Real-time object recognition | ✅ offline, hardware check pending | Misty's own on-board detector (`/api/objects/detection/start`, ObjectDetection events, ~80 everyday things) runs on the robot in real time; no pictures over Wi-Fi. Hardware stage `python -m tests.hardware_misty_manual objects`. `OBJECT_DETECTION=false` turns it off. |
+| S4 | Find someone | ✅ offline | "find a person / look for someone / move towards him": head sweep, then 45° body turns, until a face or detected person is seen; then approach (safe distance). Follow also keeps going on a detected person when the face is lost. |
+| S5 | Sensors always on | ✅ offline | Face/object detectors and face recognition are switched on again at every sensor-feed reconnect (survives a Misty restart); camera checks can no longer be switched off from the dashboard/API. |
+| S6 | Perception and reactions | ✅ offline | `assistant/perception.py`: greets people it knows by name (30 min), stops wandering to look at a person, says hello to cats/dogs (10 min), explains safety stops; silent while talking/listening/busy. "What do you see?" answers from the live sensors. Dashboard **Manual control → What Misty perceives**; `GET /api/v1/perception`. |
+| S7 | Conversation log | ✅ offline | **Conversation data** moved from Personalisation to Manual control, with a **View** button that shows the messages. |
+

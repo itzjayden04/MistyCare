@@ -758,11 +758,18 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
 
     @app.put("/api/v1/vision", dependencies=[Depends(require_admin)])
     def set_vision(payload: AutonomyRequest, request: Request):
+        """The camera stays on (owner 2026-12-09: all sensors always on); this only restarts it."""
+        if not payload.enabled:
+            raise HTTPException(status_code=409, detail="Misty's sensors, camera included, are always on.")
         vision = _component(request, "vision")
-        vision.enabled = payload.enabled
-        if payload.enabled:
-            vision.start()
+        vision.enabled = True
+        vision.start()
         return {"success": True, "enabled": vision.enabled}
+
+    @app.get("/api/v1/perception", dependencies=[Depends(require_access_token)])
+    def get_perception(request: Request):
+        """What Misty perceives right now (all sensors together) and what it noticed lately."""
+        return {"success": True, **_component(request, "perception").get_status()}
 
     @app.put("/api/v1/robot/speed", dependencies=[Depends(require_admin)])
     def set_motion_speed(payload: SpeedRequest, request: Request):

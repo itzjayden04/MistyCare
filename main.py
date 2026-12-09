@@ -21,6 +21,7 @@ from assistant.faces import FaceService
 from assistant.motion import MotionController
 from assistant.pet_behaviour import PetBehaviour, SimulatedSensors
 from robot.misty_sensors import MistySensorFeed
+from assistant.perception import PerceptionService
 from assistant.vision import VisionModels, VisionService
 from assistant.notifications import NotificationCenter
 from assistant.task_store import TaskStore
@@ -480,7 +481,10 @@ class MistyCareApplication:
             # recognition (which also gives face positions); if that fails, plain
             # face detection still lets Misty look at people.
             camera_on = Config.FACE_RECOGNITION_AT_START and faces.set_recognition(True, announce=False).get("success")
-            pet.start(detect_faces=not camera_on)
+            # Detectors (faces, objects) are switched on again whenever Misty reconnects.
+            pet.start(detect_faces=not camera_on, detect_objects=Config.OBJECT_DETECTION,
+                      rearm=(lambda: faces.set_recognition(True, announce=False))
+                      if Config.FACE_RECOGNITION_AT_START else None)
         # Camera safety and mood (approved 2026-12-08): falls, lying still, mood.
         model_dir = Path(Config.VISION_MODEL_DIR)
         if not model_dir.is_absolute():
@@ -498,11 +502,23 @@ class MistyCareApplication:
                 module_name="CameraSafety", status="HEALTHY" if started.get("success") else "WARNING",
                 message="Camera checks for falls, lying still and mood (pictures are never saved)."
                 if started.get("success") else started.get("error", "Camera analysis unavailable."))
+        # Perception (2026-12-09): all sensors put together, pet-like reactions, live
+        # facts and abilities for DeepSeek, "what do you see?".
+        perception = PerceptionService(
+            sensors, robot=self.robot, pet=pet, vision=vision, motion=motion, say=speech_output.speak,
+            busy_provider=lambda: assistant.is_busy_listening() or bool(timeline.current()),
+            battery_provider=lambda: getattr(assistant, "_battery_cache", None),
+        )
+        assistant.perception = perception
+        self.conversation_engine.action_guidance_provider = (
+            lambda: motion.prompt_guidance(pet.prompt_actions()) + " " + perception.context())
+        if robot_mode == "REAL":
+            perception.start()
         if robot_mode == "REAL" and Config.PET_BEHAVIOUR:
             pet.start_patrol(assistant.patrol_allowed, waiting_for=assistant.patrol_waiting_for)  # roams only when patrol mode is on
         self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant,
                               "faces": faces, "announcer": notifications.announcer, "motion": motion,
-                              "pet": pet})
+                              "pet": pet, "perception": perception})
         if robot_mode == "REAL" and Config.ASSISTANT_ENABLED:
             started = assistant.start()
             if not started.get("success"):
@@ -701,6 +717,9 @@ class MistyCareApplication:
         vision = self.services.get("vision")
         if vision is not None:
             vision.stop()
+        perception = self.services.get("perception")
+        if perception is not None:
+            perception.stop()
         pet = self.services.get("pet")
         if pet is not None:
             pet.stop_patrol()

@@ -34,10 +34,13 @@ SUBSCRIPTIONS = (
     ("BumpSensor", "MCbump", 50),
     ("HazardNotification", "MChazard", 0),
     ("BatteryCharge", "MCbattery", 10000),
+    ("ObjectDetection", "MCobject", 250),
 )
 
 STREAMS = {"MCimu": "imu", "MCdoa": "microphone_direction", "MCface": "camera_faces", "MCtof": "distance",
-           "MCtouch": "touch", "MCbump": "bump", "MChazard": "hazard", "MCbattery": "battery"}
+           "MCtouch": "touch", "MCbump": "bump", "MChazard": "hazard", "MCbattery": "battery",
+           "MCobject": "camera_objects"}
+OBJECT_MEMORY_S = 30  # things Misty saw in the last 30 s count as "in view"
 
 
 class MistySensorFeed:
@@ -61,6 +64,8 @@ class MistySensorFeed:
         self.last_event = {}  # stream -> time of the last message
         self.on_touch = None  # callback(position)
         self.on_bump = None   # callback(sensor_name)
+        self.on_connect = None  # callback() after every (re)connect: re-arm Misty's detectors
+        self.objects = {}     # label -> dict(confidence, bearing, elevation, time, count)
         self.connected = False
 
     # ------------------------------------------------------------------
@@ -85,6 +90,11 @@ class MistySensorFeed:
                         socket.send(json.dumps({"Operation": "subscribe", "Type": event_type,
                                                 "DebounceMs": debounce, "EventName": name}))
                     self.connected = True
+                    if self.on_connect is not None:
+                        try:
+                            self.on_connect()
+                        except Exception as exc:
+                            handle_error("MistySensorFeed.OnConnect", exc)
                     while not self._stop.is_set():
                         try:
                             raw = socket.recv(timeout=1)
@@ -164,6 +174,19 @@ class MistySensorFeed:
                                "distance": [t.get("sensorName") for t in message.get("timeOfFlightSensorsHazardState") or []
                                             if isinstance(t, dict) and t.get("inHazard")],
                                "time": now}
+            elif name == "MCobject":
+                label = message.get("description") or message.get("Description") or message.get("label")
+                confidence = message.get("confidence", message.get("Confidence"))
+                if isinstance(label, str) and label:
+                    label = label.strip().lower()
+                    previous = self.objects.get(label)
+                    bearing = message.get("bearing", message.get("Bearing"))
+                    elevation = message.get("elevation", message.get("Elevation"))
+                    self.objects[label] = {
+                        "confidence": round(float(confidence), 2) if isinstance(confidence, (int, float)) else None,
+                        "bearing": float(bearing) if isinstance(bearing, (int, float)) else None,
+                        "elevation": float(elevation) if isinstance(elevation, (int, float)) else None,
+                        "time": now, "first_seen": previous["first_seen"] if previous and now - previous["time"] <= OBJECT_MEMORY_S else now}
             elif name == "MCbattery":
                 percent = message.get("chargePercent")
                 self.battery = {"charge_percent": round(percent * 100) if isinstance(percent, (int, float)) and percent <= 1
@@ -189,6 +212,18 @@ class MistySensorFeed:
         with self._lock:
             face = self.face
         return face if face and self._clock() - face["time"] <= max_age else None
+
+    def recent_objects(self, max_age=OBJECT_MEMORY_S):
+        """Things Misty's camera recognised recently: {label: details}, newest first."""
+        now = self._clock()
+        with self._lock:
+            items = {k: dict(v, age=round(now - v["time"], 1)) for k, v in self.objects.items()
+                     if now - v["time"] <= max_age}
+        return dict(sorted(items.items(), key=lambda kv: kv[1]["age"]))
+
+    def recent_person(self, max_age=2.0):
+        """A person seen by the object detector (works from behind / far away, unlike faces)."""
+        return self.recent_objects(max_age).get("person")
 
     def recent_speech(self, max_age=8, min_strength=25):
         with self._lock:

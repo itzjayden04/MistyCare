@@ -394,7 +394,9 @@ class AIRequestBuilder:
             ) or ""
             action_guidance = context_payload.get("action_guidance")
             if isinstance(action_guidance, str) and action_guidance.strip():
-                system_prompt += "\n\nROBOT MOVEMENT (optional):\n- " + action_guidance.strip()[:1500]
+                # Movement menu plus what Misty can do and what its sensors report right now.
+                system_prompt += ("\n\nYOUR ROBOT BODY, ABILITIES AND LIVE SENSORS:\n- "
+                                  + action_guidance.strip()[:3500])
 
             # --------------------------------------
             # HISTORY

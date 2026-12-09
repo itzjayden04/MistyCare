@@ -133,7 +133,7 @@ def run_tests():
     # DeepSeek may pick face_person / approach / handshake itself, never "follow".
     pet.motion.set_enabled(True)
     names = [n for n, _ in pet.prompt_actions()]
-    assert names == ["face_person", "approach", "handshake"]
+    assert names == ["face_person", "approach", "handshake", "find_person"]
     guidance = pet.motion.prompt_guidance(pet.prompt_actions())
     assert "approach (roll over to the person" in guidance and "follow" not in guidance
     pet.motion.set_enabled(False)

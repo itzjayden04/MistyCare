@@ -139,6 +139,8 @@ class Config:
     # Owner request 2026-12-08: every Misty sensor always on, including the camera
     # (face recognition starts with MistyCare; it can still be switched off in Faces).
     FACE_RECOGNITION_AT_START = os.getenv("FACE_RECOGNITION_AT_START", "true").strip().lower() != "false"
+    # Misty's on-board object detector (person, chair, cup, cat, ...), always on (2026-12-09).
+    OBJECT_DETECTION = os.getenv("OBJECT_DETECTION", "true").strip().lower() != "false"
     # Camera safety and mood (falls, lying still, mood) - offline models in models/vision.
     VISION_ENABLED = os.getenv("VISION_ENABLED", "true").strip().lower() != "false"
     VISION_INTERVAL_S = float(os.getenv("VISION_INTERVAL_S", "2.5") or 2.5)

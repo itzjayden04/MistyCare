@@ -14,6 +14,9 @@ Behaviours (all safety-gated, all optional):
 - follow: "follow me" - keep facing the person and keep about 0.75 m away until
   told to stop or the person is lost for 20 s.
 - handshake: "shake my hand" - face the person and hold out the right arm.
+- find_person (2026-12-09): "find someone" - look around with the head, then
+  turn in 45 degree steps, until a face or a person (Misty's on-board object
+  detector) is seen; then go over to them.
 - idle life: while awake and idle, small random glances and head tilts, and a
   look towards new voices.
 - patrol mode (2026-12-08): while resting and idle, Misty wanders in curves for
@@ -75,7 +78,7 @@ class PetBehaviour:
         self._rng = rng or random.Random()
         self._cancel = threading.Event()
         self._lock = threading.Lock()
-        self.mode = "IDLE"           # IDLE, APPROACH, FOLLOW, HANDSHAKE, TURNING
+        self.mode = "IDLE"           # IDLE, APPROACH, FOLLOW, HANDSHAKE, TURNING, SEARCH
         self.head_yaw = 0.0
         self.head_pitch = -5.0
         self.enabled = True
@@ -264,6 +267,55 @@ class PetBehaviour:
             self.robot.stop()
             self.mode = "IDLE"
 
+    def _person_angle(self):
+        """Relative angle (+ = left) of a person Misty sees: a face first, else a detected person."""
+        face = self.sensors.recent_face() if self.sensors else None
+        if face is not None:
+            return self.head_yaw + face["bearing"] * self.face_sign
+        finder = getattr(self.sensors, "recent_person", None)
+        person = finder() if callable(finder) else None
+        if person is not None:
+            bearing = person.get("bearing")
+            return self.head_yaw + (bearing * self.face_sign if isinstance(bearing, (int, float)) else 0.0)
+        return None
+
+    def find_person(self, requested=True, max_turns=7):
+        """'Find someone': sweep the head, then turn 45 degrees at a time, then go over."""
+        reason = self._unsafe(requested)
+        if reason:
+            return {"success": False, "reason": reason}
+        self._cancel.clear()
+        self.mode = "SEARCH"
+        try:
+            for step in range(max_turns + 1):
+                angle = self._person_angle()
+                for yaw in ((-40, 40, 0) if angle is None else ()):
+                    if self._cancel.is_set():
+                        return {"success": False, "reason": "cancelled"}
+                    self.look(yaw=yaw)
+                    self._sleep(0.9)  # give the detectors a moment
+                    angle = self._person_angle()
+                    if angle is not None:
+                        break
+                if angle is not None:
+                    self.say("There you are!")
+                    if abs(angle) > 15:
+                        self.turn_by(angle, requested=requested)
+                    self.look(yaw=0)
+                    self.mode = "IDLE"
+                    went = self.approach(requested=requested)
+                    return {"success": True, "reason": f"found, {went.get('reason', 'done')}", "turns": step}
+                if self._cancel.is_set():
+                    return {"success": False, "reason": "cancelled"}
+                if step < max_turns and not self.turn_by(45, timeout=4, requested=requested):
+                    self.say("I can't turn safely here.")
+                    return {"success": False, "reason": "could not turn safely"}
+            self.say("I looked all around but I couldn't see anyone.")
+            return {"success": False, "reason": "nobody found"}
+        finally:
+            self.robot.stop()
+            self.mode = "IDLE"
+
     def follow(self, max_seconds=180):
         """'Follow me': stay facing the person about 1 m away."""
         reason = self._unsafe()
@@ -276,15 +328,15 @@ class PetBehaviour:
             while not self._cancel.is_set() and self._mono() - started < max_seconds:
                 if self._unsafe():
                     return {"success": True, "reason": "stopped for safety"}
-                face = self.sensors.recent_face() if self.sensors else None
-                if face is None:
+                person = self._person_angle()
+                if person is None:
                     if self._mono() - last_seen > FOLLOW_TIMEOUT_S:
                         self.say("I lost you. I'll wait here.")
                         return {"success": True, "reason": "lost"}
                     self._sleep(0.5)
                     continue
                 last_seen = self._mono()
-                angle = self.head_yaw + face["bearing"] * self.face_sign
+                angle = person
                 if abs(angle) > 20:
                     self.turn_by(angle, timeout=3)
                     self.look(yaw=0)
@@ -413,6 +465,13 @@ class PetBehaviour:
             return bool(gate())
         except Exception:
             return False
+
+    def roam_now(self, seconds=40):
+        """Start a wander straight away (e.g. after "start patrol")."""
+        with self._drive_lock:
+            self._phase, self._phase_until = "ROAM", self._mono() + seconds
+            self._cancel.clear()
+        self._note("patrol: starting a wander now")
 
     def pause_patrol(self):
         """Stop roaming at once (someone called Misty, or a behaviour starts)."""
@@ -579,6 +638,7 @@ class PetBehaviour:
         "follow": "Okay, I'll follow you. Say stop when you want me to stay.",
         "face_person": "I'm looking at you.",
         "handshake": None,  # the handshake speaks for itself
+        "find_person": "Okay, let me look for someone.",
     }
 
     # Behaviours DeepSeek may choose by itself in a reply (following is only on request).
@@ -586,6 +646,7 @@ class PetBehaviour:
         ("face_person", "turn your whole body to face the person"),
         ("approach", "roll over to the person, stopping at a safe distance"),
         ("handshake", "hold out your hand for a handshake, e.g. when meeting someone"),
+        ("find_person", "look around for a person and go over to them"),
     )
 
     def prompt_actions(self):
@@ -604,7 +665,7 @@ class PetBehaviour:
             return "my pet behaviour is switched off"
         if self.mode not in ("IDLE", "PATROL") and behaviour != "face_person":
             return "I'm already busy moving"
-        if behaviour in ("approach", "follow"):
+        if behaviour in ("approach", "follow", "find_person"):
             reason = self._unsafe(requested)
             if reason:
                 return reason
@@ -623,6 +684,8 @@ class PetBehaviour:
                 result = self.follow()
             elif behaviour == "handshake":
                 result = self.handshake(requested)
+            elif behaviour == "find_person":
+                result = self.find_person(requested)
             elif behaviour == "face_person":
                 result = {"success": self.face_person(requested)}
             else:
@@ -638,20 +701,44 @@ class PetBehaviour:
         self._note(f"{behaviour}: {result.get('reason', 'done') if isinstance(result, dict) else result}")
         return result
 
-    def start(self, detect_faces=True):
-        """Start the sensor feed and (unless recognition runs) Misty's face detection."""
+    def start(self, detect_faces=True, detect_objects=True, rearm=None):
+        """Start the sensor feed and Misty's on-board detectors.
+
+        The detectors are switched on again every time the feed (re)connects,
+        so they stay on even after Misty restarts (owner: all sensors always on).
+        ``rearm`` = extra things to switch back on (e.g. face recognition)."""
         if hasattr(self.sensors, "on_touch"):
             self.sensors.on_touch = self.on_touch
             self.sensors.on_bump = self.on_bump
+
+        def arm():
+            calls = []
+            if detect_faces:
+                calls.append(("set_face_detection", (True,)))
+            if detect_objects:
+                calls.append(("set_object_detection", (True,)))
+            for name, args in calls:
+                method = getattr(self.robot, name, None)
+                if callable(method):
+                    try:
+                        self.detectors[name] = bool(method(*args))
+                    except Exception as exc:
+                        self.detectors[name] = False
+                        handle_error("PetBehaviour", exc)
+            if callable(rearm):
+                try:
+                    rearm()
+                except Exception as exc:
+                    handle_error("PetBehaviour", exc)
+
+        self.detectors = {}
+        if hasattr(self.sensors, "on_connect"):
+            self.sensors.on_connect = arm  # runs on connect and on every reconnect
+        else:
+            arm()
         starter = getattr(self.sensors, "start", None)
         if callable(starter):
             starter()
-        detect = getattr(self.robot, "set_face_detection", None)
-        if detect_faces and callable(detect):
-            try:
-                detect(True)
-            except Exception as exc:
-                handle_error("PetBehaviour", exc)
         return {"success": True}
 
     def set_enabled(self, enabled):
@@ -666,7 +753,8 @@ class PetBehaviour:
                 "sensors": health() if callable(health) else {"connected": True, "live": ["simulation"]},
                 "patrol_phase": self._phase, "patrol_running": bool(self._patrol_thread and self._patrol_thread.is_alive()),
                 "patrol_waiting_for": self._patrol_waiting(),
-                "sensor_feed": bool(getattr(self.sensors, "connected", False)), "recent": self.log[-8:]}
+                "sensor_feed": bool(getattr(self.sensors, "connected", False)), "recent": self.log[-8:],
+                "detectors": dict(getattr(self, "detectors", {}))}
 
 
 class SimulatedSensors:
@@ -687,6 +775,14 @@ class SimulatedSensors:
 
     def recent_speech(self, max_age=8, min_strength=25):
         return self.speech
+
+    objects = None  # {label: {"confidence", "bearing", ...}} set by tests
+
+    def recent_objects(self, max_age=30):
+        return dict(self.objects or {})
+
+    def recent_person(self, max_age=2.0):
+        return (self.objects or {}).get("person")
 
     def clearance(self, direction, max_age=1.0):
         return self.front if direction == "front" else self.back

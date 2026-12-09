@@ -382,9 +382,14 @@ def run_tests():
     assistant._battery_cache = {"charge_percent": 80, "is_charging": True}
     assert assistant.patrol_allowed() is False  # on the charger
     assert assistant.patrol_waiting_for() == "Misty is on its charger"
-    assistant.awake_until = mono[0] + 125
-    assert assistant.patrol_waiting_for().startswith("Misty is awake") and "2 min 5 s" in assistant.patrol_waiting_for()
+    # Awake (blue) only holds patrol back for 45 s after the last conversation.
+    assistant._battery_cache = None
+    assistant._wake_up()
+    assert assistant.patrol_waiting_for().startswith("Misty just talked"), assistant.patrol_waiting_for()
+    mono[0] += 46
+    assert assistant.is_awake() and assistant.patrol_allowed() is True
     assistant.awake_until = 0
+    assistant._battery_cache = {"charge_percent": 80, "is_charging": True}
     pet_status = assistant.pet
     pet_status.start_patrol(lambda: False, interval=60, waiting_for=assistant.patrol_waiting_for)
     assert pet_status.get_status()["patrol_waiting_for"] == "Misty is on its charger"
@@ -404,6 +409,34 @@ def run_tests():
     first = assistant._last_battery_check
     assert assistant._battery_cache is None and mono[0] - first >= 270
     print("Patrol gate passed.")
+
+    # Voice: "go into patrol mode" / "stop patrol" / "what do you see" (2026-12-09).
+    from assistant.perception import PerceptionService
+    assistant, robot, rec, companion, timeline, notes, said, clock, mono = build()
+    sensors = SimulatedSensors()
+    motion = MotionController(robot, enabled=False, sleep=lambda s: None)
+    pet = PetBehaviour(robot, sensors, motion=motion, say=lambda t: None, sleep=lambda s: None)
+    assistant.motion, assistant.pet = motion, pet
+    assistant._battery_cache = {"charge_percent": 80, "is_charging": False}
+    rec.queue = ["can you go into patrol mode"]
+    assistant.handle_wake()
+    assert motion.enabled is True and "patrol mode is on" in said[-1], said[-1]
+    assert pet._phase == "ROAM" and assistant._last_activity < 0  # wanders straight away
+    assistant._threads = [Alive()]
+    assert assistant.patrol_allowed() is True  # even though Misty is still awake
+    rec.queue = ["stop patrol"]
+    assistant.handle_wake()
+    assert motion.enabled is False and "patrol mode is off" in said[-1]
+    assistant._battery_cache = {"charge_percent": 80, "is_charging": True}
+    rec.queue = ["start patrolling"]
+    assistant.handle_wake()
+    assert motion.enabled is True and "charger" in said[-1]
+    sensors.objects = {"person": {"confidence": 0.9, "bearing": 0}, "chair": {"confidence": 0.8}}
+    assistant.perception = PerceptionService(sensors, robot=robot, pet=pet, motion=motion)
+    rec.queue = ["what do you see"]
+    assistant.handle_wake()
+    assert said[-1].startswith("I can see a person and a chair"), said[-1]
+    print("Patrol and perception by voice passed.")
     print("ALL ASSISTANT TESTS PASSED.")
 
 

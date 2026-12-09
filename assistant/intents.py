@@ -50,6 +50,19 @@ def parse(transcript, now_local=None):
     if not text:
         return {"action": "NONE"}
 
+    # Patrol mode by voice (2026-12-09); checked before "stop" so "stop patrol" turns it off.
+    if re.search(r"\b(stop|turn off|switch off|end|exit|leave|deactivate|disable|cancel|quit)( the| your)? "
+                 r"(patrol|patrolling)( mode)?\b|\bstop (wandering|roaming)\b", text):
+        return {"action": "CONTROL", "control": "PATROL_OFF"}
+    if re.search(r"\b(start|turn on|switch on|go into|go in to|get into|enter|begin|activate|enable|use)( the| your)? "
+                 r"(patrol|patrolling)( mode)?\b|\bgo (on )?(patrol|patrolling)\b|\bpatrol (the |my |this )?"
+                 r"(house|home|room|area|place|around)\b|\b(start|go) (wandering|roaming|exploring)\b"
+                 r"|\bwander around\b", text):
+        return {"action": "CONTROL", "control": "PATROL_ON"}
+    if re.search(r"\bwhat (do|can) you see\b|\bwhat are you (looking at|seeing)\b|\bwho (do|can) you see\b"
+                 r"|\bwhat('s| is) (in front of you|around you)\b|\bdo you see (anyone|anybody|someone|somebody|me)\b",
+                 text):
+        return {"action": "CONTROL", "control": "DESCRIBE_SEEN"}
     if (re.search(r"\b(stop|cancel|never mind|nevermind|be quiet|quiet|stop following)\b", text)
             or re.fullmatch(r"(?:(?:ok |okay )?misty )?(?:stay|wait)(?: there| here)?(?: misty)?(?: please)?", text)):
         return {"action": "CONTROL", "control": "CANCEL_CURRENT"}
@@ -91,6 +104,8 @@ def parse(transcript, now_local=None):
                                 "topic": topic.group(1)[:100] if topic else None}}
     pets = (
         (r"\bfollow (me|us)\b|\bcome with me\b", "follow", "Follow me"),
+        (r"\b(find|look for|search for|go find|go to|move towards?|go towards?)( a| an| the| some| any)? "
+         r"(human|person|people|someone|somebody|anyone|anybody|him|her)\b|\bfind me\b", "find_person", "Find someone"),
         (r"\b(shake|shake my|give me your|give me a) hands?\b|\bhandshake\b", "handshake", "Handshake"),
         (r"\blook at me\b|\bface me\b|\bturn to me\b|\bturn around\b", "face_person", "Look at me"),
         (r"\bcome (here|closer|to me|over)\b|\b(go|move|drive|roll) to me\b|\bcome (and )?see me\b", "approach", "Come here"),
