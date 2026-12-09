@@ -475,6 +475,53 @@ def run_tests():
     assistant.step()
     assert not assistant.is_awake() and robot.led_log[-1] == tuple(purple)
     print("Starts awake (blue) passed.")
+
+    # Several tasks at once (2026-12-09): follow (wheels + head) while telling a joke (voice).
+    assistant, robot, rec, companion, timeline, notes, said, clock, mono = build()
+    sensors = SimulatedSensors()
+    motion = MotionController(robot, enabled=True, sleep=lambda s: None)
+    pet = PetBehaviour(robot, sensors, motion=motion, say=lambda t: None, sleep=lambda s: None)
+    assistant.motion, assistant.pet = motion, pet
+    jobs = []
+
+    class Later:  # pet behaviours "run" until the test ends them
+        def __init__(self, target=None, args=(), daemon=None, **kw):
+            self.target, self.args = target, args
+
+        def start(self):
+            jobs.append(self)
+
+    _module2.threading.Thread = Later
+    try:
+        rec.queue = ["follow me"]
+        assistant.handle_wake()
+        assistant.step()
+        follow = timeline.current()
+        assert follow["title"] == "Follow me" and assistant._task_until[follow["id"]] == float("inf")
+        pet.mode = "FOLLOW"
+        rec.queue = ["tell me a joke"]
+        result = assistant.handle_wake()
+        assert result["decision"] == "RUNS_ALONGSIDE", result["decision"]
+        head_before = dict(robot.head)
+        assistant.step()
+        running = {t["title"] for t in timeline.running()}
+        assert running == {"Follow me", "Joke"}, running
+        assert said[-1] == "Why did the robot cross the road?"
+        assert robot.head == head_before  # the joke's gesture left the head to the following
+        assistant._threads, assistant._last_activity = [Alive()], -1e9
+        assert assistant.patrol_waiting_for() == "Misty is doing a task that needs its wheels", assistant.patrol_waiting_for()
+        mono[0] += 30
+        assistant.step()  # the joke is over, following goes on
+        assert [t["title"] for t in timeline.running()] == ["Follow me"]
+        pet.mode = "IDLE"
+        follow_job = next(j for j in jobs if j.target.__name__ == "_run_pet")
+        pet.run = lambda behaviour, requested=True: {"success": True, "reason": "lost"}
+        follow_job.target(*follow_job.args)  # following ends
+        assistant.step()
+        assert timeline.running() == []
+    finally:
+        _module2.threading.Thread = real_thread
+    print("Several tasks at once passed.")
     print("ALL ASSISTANT TESTS PASSED.")
 
 

@@ -8,11 +8,15 @@
 - Every task is a *block*: a start time and a duration. Blocks may overlap.
 - Every task has an importance *tier*: 1 safety, 2 health, 3 user requests,
   4 background. A lower number is more important.
-- Only one task runs at a time. When several blocks are due together, the
-  most important one runs; ties go to the earliest start.
-- Interruption ("saliency"): a more important task pauses the running one,
-  which resumes afterwards if it is still useful. An equal or less important
-  task waits for its turn. Background work (tier 4) never interrupts.
+- Every task holds the body parts it needs (wheels, head, arms, voice; see
+  assistant/actuators.py). Tasks that need different parts run at the same
+  time (owner request 2026-12-09), e.g. following you while telling a joke.
+  When several due tasks need the same part, the most important one runs;
+  ties go to the earliest start.
+- Interruption ("saliency"): a more important task pauses the running tasks
+  it shares a part with, which resume afterwards if still useful. An equal or
+  less important task waits for its turn. Background work (tier 4) never
+  interrupts. A safety alert (tier 1) needs every part, so everything pauses.
 - Tasks can be added, moved, resized, re-tiered, cancelled or completed at
   any time; the plan is re-evaluated on every change.
 
@@ -25,6 +29,7 @@ import threading
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
+from assistant.actuators import parts_for
 from assistant.tiers import DEFAULT_TIER_BY_KIND, TIER_NAMES as TIERS  # full event catalogue
 ACTIVE = {"PLANNED", "RUNNING", "PAUSED"}
 FINISHED = {"DONE", "CANCELLED", "EXPIRED"}
@@ -51,6 +56,11 @@ class Task:
     started_at: datetime = None
     paused_reason: str = None
     history: list = field(default_factory=list)
+    parts: list = field(default_factory=list)  # body parts held while running
+
+    def __post_init__(self):
+        if not self.parts:
+            self.parts = parts_for(self.kind, self.payload, self.tier)
 
     @property
     def end_at(self):
@@ -76,7 +86,7 @@ class TaskTimeline:
         self._lock = threading.RLock()
         self._tasks = {}
         self._ids = itertools.count(1)
-        self.running_id = None
+        self.running_ids = set()
         if store is not None:
             for task in store.load():
                 self._tasks[task.id] = task
@@ -155,8 +165,7 @@ class TaskTimeline:
                 return {"success": False, "error": "Task was not found or is finished."}
             task.status = status
             task.history.append((status, self._clock().isoformat()))
-            if self.running_id == task_id:
-                self.running_id = None
+            self.running_ids.discard(task_id)
             self._changed(task)
             return {"success": True, "task": task.as_dict()}
 
@@ -168,14 +177,30 @@ class TaskTimeline:
     def _rank(task):
         return (task.tier, task.start_at, task.id)
 
+    @property
+    def running_id(self):
+        """The most important running task (several may run at once)."""
+        running = self._running()
+        return min(running, key=self._rank).id if running else None
+
+    def _running(self):
+        return [self._tasks[i] for i in self.running_ids if i in self._tasks]
+
+    @staticmethod
+    def _can_interrupt(task, others):
+        return task.tier != 4 and all(task.tier < o.tier and o.interruptible for o in others)
+
     def _decision_for(self, task):
         """Explain what a new or changed task will do right now."""
-        running = self._tasks.get(self.running_id)
         if task.start_at > self._clock():
             return "SCHEDULED"
-        if running is None:
+        running = self._running()
+        if not running:
             return "STARTS_NEXT"
-        if task.tier < running.tier and running.interruptible and task.tier != 4:
+        conflicts = [r for r in running if set(r.parts) & set(task.parts)]
+        if not conflicts:
+            return "RUNS_ALONGSIDE"
+        if self._can_interrupt(task, conflicts):
             return "INTERRUPTS_CURRENT"
         return "WAITS_FOR_CURRENT"
 
@@ -195,27 +220,30 @@ class TaskTimeline:
                    if t.status in ("PLANNED", "PAUSED") and t.start_at <= now
                    and (t.status == "PAUSED" or t.end_at >= now or t.tier <= 2)
                    and (t.status != "PAUSED" or t.resume_after_interrupt)]
-            if not due:
-                return events
-            best = min(due, key=self._rank)
-            running = self._tasks.get(self.running_id)
-            if running is not None:
-                more_important = best.tier < running.tier
-                if not (more_important and running.interruptible and best.tier != 4):
-                    return events
-                running.status = "PAUSED"
-                running.paused_reason = f"INTERRUPTED_BY_TIER_{best.tier}"
-                running.history.append(("PAUSED", now.isoformat()))
-                events.append(("PAUSED", running))
-                self._changed(running, notify=False)
-            resumed = best.status == "PAUSED"
-            best.status = "RUNNING"
-            best.started_at = best.started_at or now
-            best.paused_reason = None
-            best.history.append(("RESUMED" if resumed else "STARTED", now.isoformat()))
-            self.running_id = best.id
-            events.append(("RESUMED" if resumed else "STARTED", best))
-            self._changed(best)
+            # Most important first; each starts if its body parts are free, or if it
+            # may interrupt every running task that holds one of them.
+            held_back = set()  # parts wanted by a more important due task that is waiting
+            for task in sorted(due, key=self._rank):
+                parts = set(task.parts)
+                conflicts = [r for r in self._running() if set(r.parts) & parts]
+                if parts & held_back or (conflicts and not self._can_interrupt(task, conflicts)):
+                    held_back |= parts
+                    continue
+                for running in conflicts:
+                    running.status = "PAUSED"
+                    running.paused_reason = f"INTERRUPTED_BY_TIER_{task.tier}"
+                    running.history.append(("PAUSED", now.isoformat()))
+                    self.running_ids.discard(running.id)
+                    events.append(("PAUSED", running))
+                    self._changed(running, notify=False)
+                resumed = task.status == "PAUSED"
+                task.status = "RUNNING"
+                task.started_at = task.started_at or now
+                task.paused_reason = None
+                task.history.append(("RESUMED" if resumed else "STARTED", now.isoformat()))
+                self.running_ids.add(task.id)
+                events.append(("RESUMED" if resumed else "STARTED", task))
+                self._changed(task)
         return events
 
     # ------------------------------------------------------------------
@@ -227,8 +255,14 @@ class TaskTimeline:
         return task.as_dict() if task else None
 
     def current(self):
+        """The most important running task, or None."""
         task = self._tasks.get(self.running_id)
         return task.as_dict() if task else None
+
+    def running(self):
+        """Every running task, most important first."""
+        with self._lock:
+            return [t.as_dict() for t in sorted(self._running(), key=self._rank)]
 
     def view(self, hours=24, include_finished=False):
         """Tasks overlapping the next ``hours`` hours, with overlap groups marked."""
@@ -244,7 +278,8 @@ class TaskTimeline:
         for item, task in zip(items, tasks):
             item["overlaps_with"] = [other.id for other in tasks if other is not task
                                      and other.start_at < task.end_at and task.start_at < other.end_at]
-        return {"now": now.isoformat(), "running_task_id": self.running_id, "tasks": items}
+        return {"now": now.isoformat(), "running_task_id": self.running_id,
+                "running_task_ids": sorted(self.running_ids), "tasks": items}
 
     # ------------------------------------------------------------------
     def _check(self, tier=None, duration_minutes=None):

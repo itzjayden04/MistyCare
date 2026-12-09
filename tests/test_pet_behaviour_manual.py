@@ -253,6 +253,8 @@ def run_tests():
     tof("DownFrontLeft", 0.3)  # drop-off
     assert feed.clearance("front") == 0.0
     assert feed.clearance("back") is None  # back sensors silent: unknown
+    clock[0] = 27.0  # Misty repeats an unchanged reading only every 1-2 s: still fresh
+    assert feed.clearance("front") == 0.0
     clock[0] = 30.0
     assert feed.clearance("front") is None  # readings too old
     feed.handle("not json")

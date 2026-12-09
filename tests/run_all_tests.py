@@ -27,7 +27,8 @@ def main():
     project = Path(__file__).resolve().parent.parent
     tests = sorted(p.stem for p in (project / "tests").glob("test_*_manual.py"))
     with tempfile.TemporaryDirectory(prefix="mistycare-tests-") as folder:
-        env = dict(os.environ, DATABASE_PATH=str(Path(folder) / "test.db"), PYTHONIOENCODING="utf-8")
+        env = dict(os.environ, DATABASE_PATH=str(Path(folder) / "test.db"), PYTHONIOENCODING="utf-8",
+                   MISTYCARE_LOG_FILE=str(Path(folder) / "test.log"))  # keep the real log clean
         passed, failed, skipped = [], [], []
         for name in tests:
             if name in LIVE_TESTS and not live:

@@ -48,6 +48,9 @@ class ReactionEngine:
         self.last = None
         self.led_state = None
         self.yaw_provider = None  # keeps the head turned towards the person during gestures
+        # Body parts another task is using right now ("HEAD", "ARMS"): gestures leave them alone
+        # so Misty can e.g. tell a joke while it follows someone (2026-12-09).
+        self.held_parts_provider = None
 
     def _charging(self):
         try:
@@ -55,7 +58,14 @@ class ReactionEngine:
         except Exception:
             return False
 
-    def react(self, moment):
+    def react(self, moment, skip=None):
+        """Face, light and gesture for a moment; ``skip`` = body parts not to move."""
+        if skip is None and self.held_parts_provider is not None:
+            try:
+                skip = set(self.held_parts_provider() or ())
+            except Exception:
+                skip = set()
+        skip = set(skip or ())
         reaction = REACTIONS.get(moment)
         if reaction is None or self.robot is None:
             return False
@@ -66,7 +76,7 @@ class ReactionEngine:
             led_state = self.led_override(led_state) or led_state
         self.led_state = led_state
         calls.append(lambda: led_scheme.apply(self.robot, led_state))
-        if head:
+        if head and "HEAD" not in skip:
             yaw = head[2]
             if self.yaw_provider is not None and yaw == 0:
                 try:
@@ -74,7 +84,7 @@ class ReactionEngine:
                 except Exception:
                     yaw = 0
             calls.append(lambda: self.robot.move_head(head[0], head[1], yaw))
-        if arms:
+        if arms and "ARMS" not in skip:
             calls.append(lambda: self.robot.move_arms(*arms))
         for call in calls:
             try:

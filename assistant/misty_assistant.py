@@ -22,7 +22,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from assistant import command_filter, intents, led_scheme
+from assistant import actuators, command_filter, intents, led_scheme
 from assistant.reactions import ReactionEngine
 from assistant.tiers import ALERT_MOMENT, ALERT_SPEECH, DETECTION_KIND
 from monitoring.error_handler import handle_error
@@ -86,6 +86,7 @@ class MistyAssistant:
         self._last_activity = -1e9
         self.is_wake = wake_matcher or is_wake_phrase
         self.reactions = ReactionEngine(robot, charging_provider=self._is_charging, led_override=self._led_for)
+        self.reactions.held_parts_provider = self._held_parts
         self.awake_until = 0.0
         self.last_spoken, self.last_spoken_at, self.last_question_at = None, None, None
         self.ignored = {}
@@ -96,7 +97,8 @@ class MistyAssistant:
         self._threads = []
         self._lock = threading.RLock()
         self.state = "STOPPED"
-        self.busy_until = 0.0
+        self.busy_until = 0.0  # end of the latest speech line
+        self._task_until = {}  # task id -> when it is done (several tasks can run at once)
         self.conversation_id = None
         self._last_battery_check = -1e9
         self._last_battery_task = None
@@ -150,6 +152,7 @@ class MistyAssistant:
             "worker_running": alive,
             "state": self.state if alive else "STOPPED",
             "current_task": self.timeline.current(),
+            "running_tasks": self.timeline.running(),  # several at once when they use different parts
             "awake": self.is_awake(),
             "awake_seconds_left": max(0, round(self.awake_until - self._mono())) if self.is_awake() else 0,
             "ignored_sounds": dict(self.ignored),
@@ -324,13 +327,16 @@ class MistyAssistant:
     def _control(self, intent):
         control = intent["control"]
         if control == "CANCEL_CURRENT":
-            current = self.timeline.current()
+            running = self.timeline.running()  # "stop" stops everything Misty is doing
             moving = self.pet is not None and self.pet.mode != "IDLE"
             if moving:
                 self.pet.cancel()
-            if current:
+            if running:
                 self.speech.stop()
-                self.timeline.cancel(current["id"])
+                for task in running:
+                    self._stop_parts(task.get("parts"))
+                    self.timeline.cancel(task["id"])
+                    self._task_until.pop(task["id"], None)
                 self.busy_until = 0
                 self._say_and_wait("Okay, I'll stay here." if moving else "Okay, stopped.")
             elif moving:
@@ -419,20 +425,20 @@ class MistyAssistant:
         for event, task in self.timeline.tick():
             if event == "PAUSED":
                 self.stats["interruptions"] += 1
-                if self.pet is not None:
-                    self.pet.cancel()
-                self.speech.stop()
-                self.busy_until = 0
+                self._stop_parts(task.parts)  # stop only what the paused task was using
+                self._task_until.pop(task.id, None)
                 self.reactions.react("PAUSED")
                 self._notify(f"Paused \"{task.title}\" for something more important.", "INFO", "TIMELINE")
             elif event in ("STARTED", "RESUMED"):
                 self._run(task, resumed=event == "RESUMED")
             elif event == "EXPIRED":
                 self._notify(f"Missed: {task.title}", "WARNING", "TIMELINE")
-        current = self.timeline.current()
-        if current and self._mono() >= self.busy_until:
-            self.timeline.complete(current["id"])
+        finished = [t for t in self.timeline.running() if self._mono() >= self._task_until.get(t["id"], 0)]
+        for task in finished:
+            self.timeline.complete(task["id"])
+            self._task_until.pop(task["id"], None)
             self.stats["tasks_done"] += 1
+        if finished:
             self.reactions.react("DONE")
             self._back_to_rest()
 
@@ -444,7 +450,7 @@ class MistyAssistant:
             self.reactions.react("RESUMED")
             self._say(f"Now, back to {task.title.lower()}. {payload['spoken']}")
             return
-        text, moment, action, pet_job = None, "SPEAKING", None, None
+        text, moment, action, pet_job, job = None, "SPEAKING", None, None, None
         try:
             if kind == "CHAT" and self.companion is not None:
                 self.reactions.react("THINKING")
@@ -485,7 +491,7 @@ class MistyAssistant:
                 move = payload.get("action")
                 check = self.motion.check(move, requested=True)
                 if check is None:
-                    threading.Thread(target=self.motion.perform, args=(move, False, True), daemon=True).start()
+                    job = (self.motion.perform, (move, False, True))
                     text, moment = "Okay!", "SPEAKING"
                 else:
                     text, moment = self.motion.explain(check), "WORRIED"
@@ -495,9 +501,7 @@ class MistyAssistant:
                 if check is None:
                     text = self.pet.SPOKEN.get(behaviour)
                     moment = "GREET_FRIEND" if behaviour == "handshake" else "SPEAKING"
-                    if behaviour == "follow":
-                        self.busy_until = self._mono() + 180  # the task ends when following ends
-                    pet_job = behaviour  # starts after the reaction, so gestures don't overwrite it
+                    pet_job = behaviour  # the task holds its parts until the behaviour ends  # starts after the reaction, so gestures don't overwrite it
                 else:
                     text, moment = f"Sorry, I can't do that right now: {check}.", "WORRIED"
             elif kind == "PET" and self.motion is not None:
@@ -506,14 +510,14 @@ class MistyAssistant:
                             "handshake": "wave", "follow": "come_closer"}.get(payload.get("behaviour"), "nod")
                 check = self.motion.check(fallback, requested=True)
                 if check is None:
-                    threading.Thread(target=self.motion.perform, args=(fallback, False, True), daemon=True).start()
+                    job = (self.motion.perform, (fallback, False, True))
                     text, moment = "Okay!", "SPEAKING"
                 else:
                     text, moment = self.motion.explain(check), "WORRIED"
             elif kind == "ROUTINE" and self.motion is not None:
                 check = self.motion.check("dance", requested=True)
                 if check is None:
-                    threading.Thread(target=self.motion.perform, args=("dance", False, True), daemon=True).start()
+                    job = (self.motion.perform, ("dance", False, True))
                     text, moment = "Let's dance!", "CELEBRATE"
                 else:
                     text, moment = f"I'd love to dance, but I can't right now: {check}.", "SAD"
@@ -528,12 +532,16 @@ class MistyAssistant:
             handle_error("Assistant.Task", exc)
             text = "Sorry, something went wrong with that."
         payload["spoken"] = text
-        self.reactions.react(moment)
-        busy = self.busy_until
+        # Don't move a head or arms another running task is using (e.g. joke while following).
+        self.reactions.react(moment, skip=self._held_parts(exclude=task.id))
         self._say(text)
-        self.busy_until = max(self.busy_until, busy)
+        self._task_until[task.id] = self.busy_until  # a spoken task is done when the line ends
         if pet_job:
-            threading.Thread(target=self._run_pet, args=(pet_job,), daemon=True).start()
+            self._task_until[task.id] = float("inf")
+            threading.Thread(target=self._run_pet, args=(pet_job, True, task.id), daemon=True).start()
+        elif job:
+            self._task_until[task.id] = float("inf")
+            threading.Thread(target=self._run_job, args=(task.id, job), daemon=True).start()
         if action and self.pet is not None and action in dict(self.pet.PROMPT_ACTIONS):
             # DeepSeek chose a pet behaviour (come over, face the person, handshake).
             if self.pet.check(action, requested=False) is None:
@@ -543,13 +551,52 @@ class MistyAssistant:
             # and says why if it refuses a wheel move.
             threading.Thread(target=self.motion.perform, args=(action, True), daemon=True).start()
 
-    def _run_pet(self, behaviour, requested=True):
-        result = self.pet.run(behaviour, requested=requested)
-        if behaviour == "follow":
-            self.busy_until = self._mono()  # following ended: finish the task
+    def _run_pet(self, behaviour, requested=True, task_id=None):
+        try:
+            result = self.pet.run(behaviour, requested=requested)
+        finally:
+            if task_id is not None and task_id in self._task_until:
+                self._task_until[task_id] = self._mono()  # behaviour ended: the task is done
         if behaviour == "approach" and isinstance(result, dict) and not result.get("success"):
             self._say("I couldn't come any closer safely.")
         return result
+
+    def _run_job(self, task_id, job):
+        """Run a movement for a task; the task keeps its body parts until it ends."""
+        try:
+            return job[0](*job[1])
+        except Exception as exc:
+            handle_error("Assistant.Task", exc)
+            return None
+        finally:
+            if task_id in self._task_until:
+                self._task_until[task_id] = self._mono()
+
+    def _held_parts(self, exclude=None):
+        """Body parts in use by running tasks (and by a pet behaviour started elsewhere)."""
+        held = set()
+        for task in self.timeline.running():
+            if task["id"] != exclude:
+                held |= set(task.get("parts") or [])
+        mode = getattr(self.pet, "mode", "IDLE") if self.pet is not None else "IDLE"
+        if mode in ("FOLLOW", "APPROACH", "SEARCH", "TURNING"):
+            held |= {actuators.WHEELS, actuators.HEAD}
+        elif mode == "HANDSHAKE":
+            held |= {actuators.ARMS, actuators.HEAD}
+        return held
+
+    def _stop_parts(self, parts):
+        """Stop what a paused task was doing with these parts."""
+        parts = set(parts or actuators.ALL)
+        if parts & {actuators.WHEELS, actuators.HEAD, actuators.ARMS} and self.pet is not None:
+            self.pet.cancel()
+        if actuators.WHEELS in parts:
+            try:
+                self.robot.stop()
+            except Exception:
+                pass
+        if actuators.VOICE in parts:
+            self.speech.stop()
 
     def _turn_to_caller(self):
         """Pet-like: face whoever said "Hello Misty" (by the voice direction)."""
@@ -599,9 +646,9 @@ class MistyAssistant:
         quiet = self._mono() - self._last_activity
         if self.is_awake() and quiet < PATROL_AFTER_TALK_S:
             return f"Misty just talked with someone (wanders again in {round(PATROL_AFTER_TALK_S - quiet)} s)"
-        if self.timeline.current():
-            return "Misty is doing a task"
-        if self.state != "IDLE" or self._speaking():
+        if any(actuators.WHEELS in (t.get("parts") or []) for t in self.timeline.running()):
+            return "Misty is doing a task that needs its wheels"
+        if self.state not in ("IDLE", "WORKING") or self._speaking():
             return "Misty is talking or listening"
         battery = getattr(self, "_battery_cache", None)
         if battery and battery.get("is_charging"):

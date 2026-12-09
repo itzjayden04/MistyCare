@@ -232,7 +232,12 @@ class MistySensorFeed:
             return speech[0]
         return None
 
-    def ranges(self, max_age=1.0):
+    # Misty only sends a distance sensor's reading every ~1-2 s when nothing changes
+    # (live check 2026-12-09: Center 5, Left 3 readings in 6 s), so 1 s was too strict
+    # and Misty often said it couldn't read its distance sensors.
+    DISTANCE_MAX_AGE_S = 2.5
+
+    def ranges(self, max_age=DISTANCE_MAX_AGE_S):
         """Latest distance (m) per range sensor (Center, Left, Right, Back); missing/stale = None."""
         now = self._clock()
         with self._lock:
@@ -241,7 +246,7 @@ class MistySensorFeed:
         return {p: (MistyRealRobot.range_distance([fresh[p][:2]]) if p in fresh else None)
                 for p in ("Center", "Left", "Right", "Back")}
 
-    def clearance(self, direction, max_age=1.0):
+    def clearance(self, direction, max_age=DISTANCE_MAX_AGE_S):
         """Same rules as MistyRealRobot.get_clearance, from the live cache."""
         ranges = {"front": ("Center", "Left", "Right"), "back": ("Back",)}.get(direction)
         edges = {"front": ("DownFrontLeft", "DownFrontRight"), "back": ("DownBackLeft", "DownBackRight")}.get(direction)

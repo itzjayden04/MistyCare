@@ -127,6 +127,39 @@ def run_tests():
         assert CATALOGUE[kind][0] == tier, kind
     print("Tier catalogue passed.")
 
+    # Several tasks at once, by body part (owner request 2026-12-09).
+    now = [T0]
+    tl = TaskTimeline(clock=lambda: now[0])
+    follow = tl.add("Follow me", kind="ROUTINE", payload={"type": "PET", "behaviour": "follow"})
+    assert follow["task"]["parts"] == ["WHEELS", "HEAD"]
+    tl.tick()
+    joke = tl.add("Joke", kind="ACTIVITY", payload={"type": "ACTIVITY", "activity": "JOKE"})
+    assert joke["decision"] == "RUNS_ALONGSIDE"
+    wave = tl.add("Wave", kind="ROUTINE", payload={"type": "MOVE", "action": "wave"})
+    events = tl.tick()
+    assert [(e, t.title) for e, t in events] == [("STARTED", "Joke"), ("STARTED", "Wave")]
+    assert {t["title"] for t in tl.running()} == {"Follow me", "Joke", "Wave"}
+    # Same part: waits its turn (two things to say).
+    story = tl.add("Story", kind="ACTIVITY", payload={"type": "ACTIVITY", "activity": "STORY"})
+    assert story["decision"] == "WAITS_FOR_CURRENT" and tl.tick() == []
+    # A more important spoken task pauses only the spoken one; following carries on.
+    pill = tl.add("Pill reminder", kind="MEDICATION", payload={"type": "REMINDER", "text": "pill"})
+    assert pill["decision"] == "INTERRUPTS_CURRENT"
+    events = [(e, t.title) for e, t in tl.tick()]
+    assert ("PAUSED", "Joke") in events and ("STARTED", "Pill reminder") in events
+    assert {t["title"] for t in tl.running()} == {"Follow me", "Wave", "Pill reminder"}
+    # A safety alert needs everything: all of it pauses.
+    alarm = tl.add("Smoke alarm", kind="SMOKE_ALARM", payload={"type": "SAFETY_ALERT"})
+    assert alarm["task"]["parts"] == ["WHEELS", "HEAD", "ARMS", "VOICE"]
+    events = [(e, t.title) for e, t in tl.tick()]
+    assert {t for e, t in events if e == "PAUSED"} == {"Follow me", "Wave", "Pill reminder"}
+    assert [t["title"] for t in tl.running()] == ["Smoke alarm"] and tl.current()["title"] == "Smoke alarm"
+    tl.complete(alarm["task"]["id"])
+    events = [(e, t.title) for e, t in tl.tick()]
+    assert ("RESUMED", "Pill reminder") in events and ("RESUMED", "Follow me") in events
+    assert tl.current()["title"] == "Pill reminder"  # most important running task
+    print("Several tasks at once passed.")
+
     print("ALL TASK TIMELINE TESTS PASSED.")
 
 

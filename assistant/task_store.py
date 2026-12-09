@@ -36,6 +36,7 @@ class TaskStore:
                     started_at=datetime.fromisoformat(data["started_at"]) if data.get("started_at") else None,
                     paused_reason=data.get("paused_reason"),
                     history=[tuple(h) for h in data.get("history", [])],
+                    parts=list(data.get("parts") or []),  # older rows: worked out from the task
                 )
                 if task.status in FINISHED and task.end_at < cutoff:
                     continue

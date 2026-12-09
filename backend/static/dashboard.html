@@ -728,7 +728,7 @@
         dot.style.background = colour;
         stateTile.append(dot, document.createTextNode(text));
         const s = a.statistics || {};
-        const tiles = [["Light / state", stateTile], ["Current task", a.current_task ? a.current_task.title : "None"],
+        const tiles = [["Light / state", stateTile], ["Current tasks", (a.running_tasks && a.running_tasks.length) ? a.running_tasks.map((t) => t.title).join(" + ") : (a.current_task ? a.current_task.title : "None")],
           ["\"Hello Misty\" heard", s.wake_words ?? 0], ["Awake time left", a.awake ? `${Math.ceil(a.awake_seconds_left / 60)} min` : "resting"], ["Requests", s.requests ?? 0], ["Ignored sounds", Object.values(a.ignored_sounds || {}).reduce((x, y) => x + y, 0)], ["Tasks done", s.tasks_done ?? 0], ["Interruptions", s.interruptions ?? 0]];
         $("assistant-state").replaceChildren(...tiles.map(([k, v]) => { const t = el("div", null, "tile"); const span = el("span"); if (v instanceof Node) span.append(v); else span.textContent = String(v); t.append(el("strong", k), span); return t; }));
       };

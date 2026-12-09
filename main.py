@@ -455,7 +455,7 @@ class MistyCareApplication:
         motion = MotionController(
             self.robot, enabled=Config.PATROL_MODE, speed=Config.MOTION_SPEED,
             charging_provider=assistant._is_charging,
-            alert_provider=lambda: (timeline.current() or {}).get("tier") == 1,
+            alert_provider=lambda: any(t.get("tier") == 1 for t in timeline.running()),
             notifications=notifications,
         )
         assistant.motion = motion
