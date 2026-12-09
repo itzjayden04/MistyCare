@@ -182,10 +182,15 @@ class MistyRealRobot(RobotInterface):
     # Microphone (8.6)
     # ------------------------------------------------------------------
 
-    def record_audio(self, seconds, sleep=time.sleep, on_started=None):
+    def record_audio(self, seconds, sleep=time.sleep, on_started=None, on_stopped=None, fetch_later=False):
         """Record from Misty's microphone and return the WAV bytes, or None.
 
         The recording is deleted from the robot straight after it is fetched.
+        ``on_stopped`` runs as soon as recording stops (Misty switches its own
+        recording light off then). With ``fetch_later`` the microphone is free
+        again at once and a function that downloads the clip is returned, so the
+        next clip can start while this one is still travelling over Wi-Fi
+        (owner 2026-12-09: keep listening, keep the light on).
         """
         if not self.connected or not isinstance(seconds, (int, float)) \
                 or not 1 <= seconds <= self.MAX_RECORD_SECONDS:
@@ -208,18 +213,28 @@ class MistyRealRobot(RobotInterface):
                 sleep(seconds)
             finally:
                 stopped = self._ok("POST", "/api/audio/record/stop")
+                if on_stopped is not None:
+                    try:
+                        on_stopped()
+                    except Exception:
+                        pass
             if not stopped:
                 return None
-            sleep(0.5)  # give Misty a moment to finish writing the file
-            try:
-                result = self._request("GET", f"/api/audio?FileName={name}&Base64=true")
-                encoded = result.get("base64") if isinstance(result, dict) else None
-                return base64.b64decode(encoded) if encoded else None
-            except ValueError:
-                self.last_error = "InvalidAudio"
-                return None
-            finally:
-                self._request("DELETE", f"/api/audio?FileName={name}")
+            if fetch_later:
+                return lambda: self._fetch_clip(name, sleep)
+        return self._fetch_clip(name, sleep)
+
+    def _fetch_clip(self, name, sleep=time.sleep):
+        sleep(0.5)  # give Misty a moment to finish writing the file
+        try:
+            result = self._request("GET", f"/api/audio?FileName={name}&Base64=true")
+            encoded = result.get("base64") if isinstance(result, dict) else None
+            return base64.b64decode(encoded) if encoded else None
+        except ValueError:
+            self.last_error = "InvalidAudio"
+            return None
+        finally:
+            self._request("DELETE", f"/api/audio?FileName={name}")
 
     # ------------------------------------------------------------------
     # LED and expressions (8.5)

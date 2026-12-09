@@ -91,6 +91,17 @@ def run_tests():
     names = {p.split("FileName=")[1].split("&")[0] for m, p in session.calls if "FileName=" in p}
     assert len(names) == 1  # one file per recording, read and deleted
     assert robot.record_audio(60) is None
+    # Continuous listening (2026-12-09): the light is put back when the clip stops, and the
+    # download happens later so the next clip can start straight away.
+    session.calls.clear()
+    lights = []
+    fetch = robot.record_audio(2, sleep=lambda s: None, on_started=lambda: lights.append("start"),
+                               on_stopped=lambda: lights.append("stop"), fetch_later=True)
+    assert callable(fetch) and lights == ["start", "stop"]
+    assert [(m, p.split("?")[0]) for m, p in session.calls] == [("POST", "/api/audio/record/start"),
+                                                                ("POST", "/api/audio/record/stop")]
+    assert not robot._mic_lock.locked()  # microphone free for the next clip
+    assert fetch() == session.audio and [m for m, _ in session.calls[-2:]] == ["GET", "DELETE"]
     print("Recording passed.")
 
     robot.record_audio = lambda seconds: session.audio

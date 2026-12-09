@@ -57,7 +57,11 @@ class _Transcription:
 
     def _run(self):
         try:
-            result = self._assistant.recognizer.transcribe_wav(to_mono_pcm16(self._recording))
+            recording = self._recording() if callable(self._recording) else self._recording  # may download first
+            if not recording:
+                self._value = None
+                return
+            result = self._assistant.recognizer.transcribe_wav(to_mono_pcm16(recording))
             self._value = result if result.get("success") else None
         except Exception:
             self._value = None
@@ -191,12 +195,21 @@ class MistyAssistant:
                 self._sleep(2)
 
     def _record(self, seconds):
-        """Record a clip; keep MistyCare's light colour while Misty records."""
+        """Record a clip; keep MistyCare's light colour on the whole time.
+
+        Misty switches its own recording light on and off with every clip, so the
+        colour is put back both when a clip starts and when it stops, and the next
+        clip starts straight away while the last one downloads in the background:
+        the light stays blue (or purple) and Misty keeps listening (2026-12-09)."""
         state = self.reactions.led_state or ("LISTENING" if self.is_awake() else "IDLE")
+        show = lambda: led_scheme.apply(self.robot, state)  # noqa: E731
         try:
-            return self.robot.record_audio(seconds, on_started=lambda: led_scheme.apply(self.robot, state))
-        except TypeError:  # robots without the on_started option
-            return self.robot.record_audio(seconds)
+            return self.robot.record_audio(seconds, on_started=show, on_stopped=show, fetch_later=True)
+        except TypeError:  # robots without those options
+            try:
+                return self.robot.record_audio(seconds, on_started=show)
+            except TypeError:
+                return self.robot.record_audio(seconds)
 
     def is_awake(self):
         return self._mono() < self.awake_until

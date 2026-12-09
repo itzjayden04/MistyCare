@@ -514,18 +514,9 @@ class PetBehaviour:
         left, right = ranges.get("Left"), ranges.get("Right")
         roomier_left = (left or 0) >= (right or 0)
         if front == 0.0 or front < MIN_ROAM_M:
-            self.robot.stop()
-            back = self.sensors.clearance("back")
-            # Step back first from an edge, or when too close to turn (otherwise Misty
-            # would stay stuck in front of a wall for ever).
-            if (front == 0.0 or front < 0.25) and back is not None and back >= BACK_UP_CLEARANCE_M:
-                self._drive(-1.0, 0.0)
-                self._sleep(0.6)
-                self.robot.stop()
-            angle = self._rng.uniform(100, 160) * (1 if roomier_left else -1)
-            turned = self.turn_by(angle, timeout=5, requested=False)
+            done = self.escape(requested=False)
             self.mode = "PATROL"
-            if not turned:
+            if done == "stuck":
                 self._phase, self._phase_until = "REST", now + 30
                 self.mode = "IDLE"
                 return "boxed in"
@@ -613,7 +604,8 @@ class PetBehaviour:
 
     def on_bump(self, sensor):
         """A bumper was pressed: stop at once, then ease away from it."""
-        self.cancel()  # ends roaming, following, approaching (rests 60 s)
+        self.cancel()  # ends following, approaching, roaming...
+        self._phase_until = self._mono() + 10  # ...but patrol carries on soon, away from the bump
         try:
             self.robot.stop()
         except Exception:
@@ -628,16 +620,59 @@ class PetBehaviour:
         return "front" if front else "back"
 
     def _ease_off(self, front):
-        """Roll a little away from what was bumped, if that side is clear."""
+        """Get away from what was bumped: whichever way is free (not just straight back)."""
         with self._drive_lock:
-            direction = "back" if front else "front"
-            ok, _ = self._clear(direction, 0.3)
-            if not ok or self._unsafe(requested=True):
+            if self._unsafe(requested=True):
                 return False
-            self._drive(-1.0 if front else 1.0, 0.0)
+            return self.escape(blocked="front" if front else "back", requested=True) != "stuck"
+
+    def free_directions(self, blocked=None):
+        """How much room Misty has each way (metres; None = no reading).
+
+        front/back from the range + edge sensors; left/right from the angled
+        front-corner sensors, which see where a turn would point Misty."""
+        ranges = self.sensors.ranges() if self.sensors is not None and hasattr(self.sensors, "ranges") else {}
+        room = {"front": self.sensors.clearance("front") if self.sensors else None,
+                "back": self.sensors.clearance("back") if self.sensors else None,
+                "left": ranges.get("Left"), "right": ranges.get("Right")}
+        if blocked in room:
+            room[blocked] = 0.0  # a bumper says so, whatever the distance sensor thinks
+        return room
+
+    def escape(self, blocked=None, requested=False):
+        """Close to something: move the way that is free instead of stopping everything.
+
+        Owner 2026-12-09: "if the back is blocked, choose front, left or right, not stop
+        the whole thing". Order: drive on if the front is open; turn towards the open
+        side; reverse a little if the back is open, then turn; only if nothing is free
+        does Misty stay put ("stuck")."""
+        room = self.free_directions(blocked)
+        front, back = room["front"], room["back"]
+        left, right = room["left"], room["right"]
+        side = 1.0 if (left or 0) >= (right or 0) else -1.0
+        best_side = max(left or 0, right or 0)
+        self._note("escape: room " + ", ".join(f"{k} {'?' if v is None else f'{v:.2f}'}" for k, v in room.items()))
+        if front is not None and front >= MIN_ROAM_M:
+            self._drive(1.0, 0.0)
             self._sleep(0.5)
             self.robot.stop()
-            return True
+            return "forward"
+        if front is not None and front != 0.0 and best_side >= 0.3:
+            if self.turn_by(self._rng.uniform(70, 110) * side, timeout=4, requested=requested):
+                return "turned left" if side > 0 else "turned right"
+        if back is not None and back >= BACK_UP_CLEARANCE_M:
+            self._drive(-1.0, 0.0)
+            self._sleep(0.6)
+            self.robot.stop()
+            if self.turn_by(self._rng.uniform(100, 160) * side, timeout=5, requested=requested):
+                return "reversed and turned"
+            return "reversed"
+        for direction in (side, -side):  # last try: turn whichever way works
+            if self.turn_by(self._rng.uniform(90, 150) * direction, timeout=4, requested=requested):
+                return "turned"
+        self.robot.stop()
+        self._note("escape: no free direction, waiting")
+        return "stuck"
 
     SPOKEN = {
         "approach": "Coming!",

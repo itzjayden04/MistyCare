@@ -413,10 +413,23 @@ def run_tests():
     pet._ease_off = lambda front: None  # checked separately below
     assert pet.on_bump("Bump_FrontRight") == "front" and robot.log[-1] == ("stop",) and said[-1] == "Oops! Sorry."
     pet2, robot2, sensors2, *_ = make()
-    assert pet2._ease_off(True) and [e for e in robot2.log if e[0] == "move"] == [("move", -0.6, 0.0)]
+    # Bumped in front: reverse, then turn towards the open side (not just stop).
+    assert pet2._ease_off(True)
+    moves = [e for e in robot2.log if e[0] == "move"]
+    assert moves[0] == ("move", -0.6, 0.0) and any(m[1] == 0 and m[2] != 0 for m in moves[1:])
+    # Bumped behind with little room in front (owner 2026-12-09): turn instead of freezing.
     sensors2.front = 0.1
     robot2.log.clear()
-    assert pet2._ease_off(False) is False and not robot2.log  # nothing in front to ease into
+    assert pet2._ease_off(False)
+    moves = [e for e in robot2.log if e[0] == "move"]
+    assert moves and all(m[1] == 0 for m in moves)  # turned in place, never reversed into the bump
+    # Open space ahead after a bump behind: just drive on.
+    sensors2.front = 2.0
+    robot2.log.clear()
+    assert pet2.escape(blocked="back") == "forward"
+    # Touching in front, wall behind: nowhere to go -> waits instead of forcing it.
+    sensors2.front, sensors2.back = 0.03, 0.1
+    assert pet2.escape() == "stuck"
     print("Touch, bump, hazard and battery passed.")
     print("ALL PET BEHAVIOUR TESTS PASSED.")
 
