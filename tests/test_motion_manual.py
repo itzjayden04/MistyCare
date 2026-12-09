@@ -113,11 +113,16 @@ def run_tests():
     socket = Socket(["registered", tof("Center", 1.2), tof("Left", 0.8), tof("Right", 0.9)] + floor)
     assert real.get_clearance("front", timeout=1, connect=lambda url, open_timeout=None: socket) == 0.8
     assert socket.sent[0]["Type"] == "TimeOfFlight"
-    # Low-confidence readings (status 102) still count, at the distance they report:
-    # open space (long readings) allows driving, a close one blocks it (real robot values).
-    open_space = Socket([tof("Center", 0.9, 102), tof("Left", 0.78, 102), tof("Right", 0.9, 102)] + floor)
-    assert real.get_clearance("front", timeout=1, connect=lambda url, open_timeout=None: open_space) == 0.78
-    near = Socket([tof("Back", 0.186, 102), tof("DownBackLeft", 0.03), tof("DownBackRight", 0.03)])
+    # Weak readings (status 102 = signal too weak) are not a target: open space on the
+    # real robot jumped between 0.05 and 0.4 m with status 102 (2026-12-09), and Misty
+    # never moved. They only count when very close; valid readings always count.
+    open_space = Socket([tof("Center", 0.267, 102), tof("Left", 0.316, 102), tof("Right", 0.277, 102)] + floor)
+    assert real.get_clearance("front", timeout=1, connect=lambda url, open_timeout=None: open_space) == 1.0
+    touching = Socket([tof("Center", 0.08, 102), tof("Left", 0.3, 102), tof("Right", 0.3, 102)] + floor)
+    assert real.get_clearance("front", timeout=1, connect=lambda url, open_timeout=None: touching) == 0.08
+    mixed = Socket([tof("Center", 0.5), tof("Left", 0.2, 102), tof("Right", 0.9, 102)] + floor)
+    assert real.get_clearance("front", timeout=1, connect=lambda url, open_timeout=None: mixed) == 0.5
+    near = Socket([tof("Back", 0.186), tof("DownBackLeft", 0.03), tof("DownBackRight", 0.03)])
     assert real.get_clearance("back", timeout=1, connect=lambda url, open_timeout=None: near) == 0.186
     # Drop-off under the front edge sensors -> 0 (never drive forward).
     cliff = Socket([tof("Center", 1.5), tof("Left", 1.5), tof("Right", 1.5),

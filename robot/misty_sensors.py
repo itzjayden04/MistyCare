@@ -237,7 +237,8 @@ class MistySensorFeed:
         now = self._clock()
         with self._lock:
             fresh = {p: v for p, v in self.tof.items() if now - v[2] <= max_age}
-        return {p: (fresh[p][0] if p in fresh and fresh[p][0] > 0 else None)
+        from robot.misty_real import MistyRealRobot
+        return {p: (MistyRealRobot.range_distance([fresh[p][:2]]) if p in fresh else None)
                 for p in ("Center", "Left", "Right", "Back")}
 
     def clearance(self, direction, max_age=1.0):
@@ -255,5 +256,5 @@ class MistySensorFeed:
             return None
         if any(status == 0 and distance > 0.06 for distance, status, _ in edge_values):
             return 0.0
-        distances = [d for d, _, _ in range_values if d > 0]
-        return min(distances) if distances else 1.0
+        from robot.misty_real import MistyRealRobot
+        return MistyRealRobot.range_distance([(d, status) for d, status, _ in range_values])

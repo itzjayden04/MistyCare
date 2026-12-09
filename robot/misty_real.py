@@ -307,6 +307,23 @@ class MistyRealRobot(RobotInterface):
     TOF_RANGE = {"front": {"Center", "Left", "Right"}, "back": {"Back"}}
     TOF_EDGE = {"front": {"DownFrontLeft", "DownFrontRight"}, "back": {"DownBackLeft", "DownBackRight"}}
     NO_TARGET_M = 1.0   # range sensors report a non-zero status when nothing is in range
+    WEAK_COUNTS_BELOW_M = 0.12  # a weak (non-zero status) reading only counts when this close
+
+    @classmethod
+    def range_distance(cls, readings):
+        """Nearest obstacle from (distance, status) range readings.
+
+        Status 0 = a real target: trusted. A non-zero status (102 "signal too weak",
+        104 "out of range") means no reliable target. Owner test 2026-12-09: in open
+        space the front sensors gave status-102 readings jumping between 0.05 and
+        0.4 m, so Misty thought a wall was in front of it and never moved. Weak
+        readings now only count when very close. Misty's own hazard system and
+        bumpers still stop the wheels on contact.
+        """
+        valid = [d for d, status in readings if status == 0 and d > 0]
+        weak = [d for d, status in readings if status != 0 and 0 < d < cls.WEAK_COUNTS_BELOW_M]
+        distances = valid + weak
+        return min(distances) if distances else cls.NO_TARGET_M
     DROP_OFF_M = 0.06   # floor further away than this under an edge sensor = drop-off
 
     def get_clearance(self, direction, timeout=4.0, connect=None):
@@ -314,9 +331,7 @@ class MistyRealRobot(RobotInterface):
 
         Returns None when the sensors did not report (unknown = not safe),
         0.0 when an edge sensor sees a drop-off, otherwise the nearest distance
-        any range sensor reports (valid or low-confidence).
-        (Owner test 2026-12-07: low-confidence readings, status 102, were
-        discarded, so open space looked like "no reading" and Misty never drove.)
+        a range sensor reports (see ``range_distance`` for weak readings).
         """
         ranges, edges = self.TOF_RANGE.get(direction), self.TOF_EDGE.get(direction)
         if not self.connected or ranges is None:
@@ -357,11 +372,7 @@ class MistyRealRobot(RobotInterface):
             return None  # a sensor group did not report: unknown, so not safe
         if any(status == 0 and distance > self.DROP_OFF_M for distance, status in edge_readings):
             return 0.0  # drop-off (table edge, stairs)
-        # Conservative: a low-confidence reading (non-zero status) still counts as a
-        # possible obstacle at the distance it reports. In open space those readings
-        # are long (0.8-0.9 m on the real robot), so driving is still allowed.
-        distances = [distance for distance, _ in range_readings if distance > 0]
-        return min(distances) if distances else self.NO_TARGET_M
+        return self.range_distance(range_readings)
 
     @property
     def pubsub_url(self):

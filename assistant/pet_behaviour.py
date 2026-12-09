@@ -512,8 +512,10 @@ class PetBehaviour:
         if front == 0.0 or front < MIN_ROAM_M:
             self.robot.stop()
             back = self.sensors.clearance("back")
-            if front == 0.0 and back is not None and back >= 0.4:
-                self._drive(-1.0, 0.0)  # step back from the edge first
+            # Step back first from an edge, or when too close to turn (otherwise Misty
+            # would stay stuck in front of a wall for ever).
+            if (front == 0.0 or front < TURN_CLEARANCE_M) and back is not None and back >= 0.4:
+                self._drive(-1.0, 0.0)
                 self._sleep(0.6)
                 self.robot.stop()
             angle = self._rng.uniform(100, 160) * (1 if roomier_left else -1)

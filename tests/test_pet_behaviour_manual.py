@@ -249,7 +249,7 @@ def run_tests():
     for position, distance, status in (("Center", 0.85, 102), ("Left", 1.2, 0), ("Right", 0.9, 102),
                                        ("DownFrontLeft", 0.02, 0), ("DownFrontRight", 0.03, 0)):
         tof(position, distance, status)
-    assert feed.clearance("front") == 0.85
+    assert feed.clearance("front") == 1.2  # weak (102) readings are not a target; valid 1.2 m counts
     tof("DownFrontLeft", 0.3)  # drop-off
     assert feed.clearance("front") == 0.0
     assert feed.clearance("back") is None  # back sensors silent: unknown

@@ -153,6 +153,28 @@ def run_tests():
     assert perception.step() == []
     assert any("safety stop" in e["text"] for e in perception.get_status()["noticed"])
     print("Reactions passed.")
+
+    # 6. Patrol too close to a wall to turn: back up first, then turn away (2026-12-09).
+    robot2 = Robot()
+    sensors = SimulatedSensors()
+    sensors.yaw = None
+    sensors.front, sensors.back = 0.15, 2.0
+    clock2 = [0.0]
+    pet = PetBehaviour(robot2, sensors, motion=MotionController(robot2, enabled=True, sleep=lambda s: None),
+                       sleep=lambda s: clock2.__setitem__(0, clock2[0] + s), monotonic=lambda: clock2[0])
+    original_drive = pet._drive
+    drives = []
+
+    def drive(linear, angular, min_speed=0):
+        drives.append((linear, angular))
+        if linear < 0:
+            sensors.front = 0.4  # backed away from the wall
+        return original_drive(linear, angular, min_speed)
+
+    pet._drive = drive
+    assert pet.patrol_step() == "turned away", drives
+    assert drives[0] == (-1.0, 0.0) and any(a != 0 and l == 0 for l, a in drives[1:])
+    print("Patrol backs away from walls passed.")
     print("ALL PERCEPTION TESTS PASSED.")
 
 
