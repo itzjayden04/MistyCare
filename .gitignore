@@ -1,6 +1,7 @@
 
 # Python virtual environment
 .venv/
+.venv*/
 venv/
 
 # Environment variables and secrets
@@ -35,4 +36,9 @@ Thumbs.db
 
 # Downloaded speech models (large, re-downloadable)
 models/
-.venv_broken_*/
+
+# Other secret files
+*.pem
+*.key
+secrets/
+credentials*.json
