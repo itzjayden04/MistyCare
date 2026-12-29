@@ -108,6 +108,14 @@ class CareCompanion:
         self._last_tick = -1e9
         self._told_messages = None
         self.exercising = None
+        self.on_cheer = None  # called when there is something to celebrate
+
+    def _cheer(self):
+        try:
+            if self.on_cheer is not None:
+                self.on_cheer()
+        except Exception as exc:
+            handle_error("Homecare.Cheer", exc)
 
     # ------------------------------------------------------------------
     # Understanding
@@ -267,6 +275,8 @@ class CareCompanion:
 
     def _water_reply(self):
         water = self.service.water()
+        if water["glasses"] >= water["goal"]:
+            self._cheer()
         return (f"Good, that makes {water['glasses']:g} of {water['goal']} glasses today."
                 + (" You reached your goal!" if water["glasses"] >= water["goal"] else ""))
 
@@ -397,6 +407,8 @@ class CareCompanion:
         self._end()
         score = session["score"]
         self.service.log("GAME", score * 100 / ROUNDS, text=GAMES[session["game"]], source="GAME")
+        if score >= 4:
+            self._cheer()
         return f"{said} You got {score} out of {ROUNDS}. " + ("Fantastic!" if score >= 4 else "Thanks for playing with me!")
 
     # ------------------------------------------------------------------
@@ -450,6 +462,7 @@ class CareCompanion:
                 return
             minutes = max(1, round((self._mono() - started) / 60))
             self.service.log("EXERCISE", minutes, text=title, source="ROBOT")
+            self._cheer()
             self._say("Well done! That was a good exercise.")
             wait(3)
         except Exception as exc:

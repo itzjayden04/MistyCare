@@ -94,6 +94,7 @@ class PetBehaviour:
         self._patrol_thread = None
         self._phase, self._phase_until, self._drift = "REST", 0.0, 0.0
         self._manual_at = 0.0
+        self.play_sound = None  # built-in sound for touches and bumps when nothing is said
         self._last_touch = self._last_touch_words = self._last_bump_words = -1e9
 
     # ------------------------------------------------------------------
@@ -599,6 +600,8 @@ class PetBehaviour:
         if now - self._last_touch_words > 20:
             self._last_touch_words = now
             self.say(words)
+        elif self.play_sound is not None:
+            self.play_sound("s_Love.wav")
         self._note(f"touched: {position}")
         return words
 
@@ -616,6 +619,8 @@ class PetBehaviour:
         if now - self._last_bump_words > 10:
             self._last_bump_words = now
             self.say("Oops! Sorry.")
+        elif self.play_sound is not None:
+            self.play_sound("s_PhraseOwOwOw.wav")
         threading.Thread(target=self._ease_off, args=(front,), daemon=True).start()
         return "front" if front else "back"
 

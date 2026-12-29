@@ -424,6 +424,11 @@ class ReactionRequest(APIRequest):
     moment: str = Field(pattern=r"^[A-Z_]{2,20}$")
 
 
+class BuiltinRequest(APIRequest):
+    kind: Literal["action", "image", "sound"]
+    name: str = Field(min_length=1, max_length=60)
+
+
 class FaceTrainRequest(APIRequest):
     name: str = Field(min_length=1, max_length=30)
     consent_confirmed: bool
@@ -603,6 +608,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
             pet.cancel()
         assistant = services.get("assistant")
         if assistant is not None:
+            assistant.reactions.cancel()
             assistant.stop_current()  # exercises, games and running tasks end too
         results["motion"] = robot.stop() is True
         speech = services.get("speech_output")
@@ -741,6 +747,31 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
         if payload.moment not in REACTIONS:
             raise HTTPException(status_code=422, detail=f"moment must be one of {sorted(REACTIONS)}.")
         return {"success": _component(request, "assistant").reactions.react(payload.moment)}
+
+    @app.get("/api/v1/robot/builtins", dependencies=[Depends(require_access_token)])
+    def list_builtins():
+        """Misty's own actions, images and sounds, and when Aisty uses them by itself."""
+        from assistant.reactions import BUILTIN, OTHER_TRIGGERS
+        from robot.builtins import catalogue
+        used = [{"when": when, "action": action, "sound": sound} for action, sound, when in BUILTIN.values()]
+        return {"success": True, **catalogue(), "used": used + OTHER_TRIGGERS}
+
+    @app.post("/api/v1/robot/builtins", dependencies=[Depends(require_admin)])
+    def run_builtin(payload: BuiltinRequest, request: Request):
+        from robot.builtins import ACTIONS, IMAGES, SOUNDS
+        if payload.name not in {"action": ACTIONS, "image": IMAGES, "sound": SOUNDS}[payload.kind]:
+            raise HTTPException(status_code=422, detail=f"Unknown built-in {payload.kind}.")
+        if payload.kind == "action":
+            reactions = _component(request, "assistant").reactions
+            reason = reactions.busy_reason() or "the robot refused it"
+            done = reactions.play_action(payload.name)
+        else:
+            robot = _robot(request)
+            done = (robot.show_image if payload.kind == "image" else robot.play_sound)(payload.name)
+            reason = "the robot refused it"
+        if done is not True:
+            raise HTTPException(status_code=409, detail=f"Not done: {reason}.")
+        return {"success": True}
 
     @app.post("/api/v1/assistant/request", dependencies=[Depends(require_admin)])
     def assistant_typed_request(payload: TypedRequest, request: Request):

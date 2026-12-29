@@ -49,9 +49,7 @@ ACTIONS = {
     "tilt_head": ("tilt head curiously", False, None, [("head", -5, 20, 0), ("wait", 1.2), ("head", 0, 0, 0)]),
     "look_around": ("look left and right", False, None, [("head", 0, 0, 45), ("wait", 0.8), ("head", 0, 0, -45), ("wait", 0.8), ("head", 0, 0, 0)]),
     "wave": ("wave hello or goodbye", False, None, [("arms", 90, -25), ("wait", 0.5), ("arms", 90, 20), ("wait", 0.5), ("arms", 90, -25), ("wait", 0.5), ("arms", 90, 90)]),
-    "raise_arms": ("raise both arms in joy", False, None, [("arms", -25, -25), ("wait", 1.2), ("arms", 90, 90)]),
     "shrug": ("shrug", False, None, [("arms", 40, 40), ("head", 0, 15, 0), ("wait", 0.8), ("arms", 90, 90), ("head", 0, 0, 0)]),
-    "hug_pose": ("open arms for a virtual hug", False, None, [("arms", 0, 0), ("wait", 1.5), ("arms", 90, 90)]),
     "turn_left": ("turn a little to the left", True, "front", [("drive", 0, 1, 0.8)]),
     "turn_right": ("turn a little to the right", True, "front", [("drive", 0, -1, 0.8)]),
     "come_closer": ("roll a little closer", True, "front", [("drive", 1, 0, 1.0)]),
@@ -62,6 +60,16 @@ ACTIONS = {
     "dance": ("short dance in place", True, "front", [("arms", -20, 60), ("drive", 0, 1, 0.6), ("arms", 60, -20),
                                                    ("drive", 0, -1, 0.6), ("arms", -20, -20), ("wait", 0.4), ("arms", 90, 90)]),
 }
+# Misty's own built-in actions the AI may choose (names in robot/builtins.py). The scary or
+# rude ones (terror, self-destruct, mad, angry...) are for people to press on the dashboard only.
+ACTIONS.update({name: (description, False, None, [("builtin", builtin)]) for name, builtin, description in (
+    ("love", "love", "show love with heart eyes"), ("hug", "hug", "open arms for a hug"),
+    ("party", "party", "celebrate good news"), ("cute", "cute", "act cute or playful"),
+    ("admire", "admire", "admire something"), ("surprise", "surprise", "be surprised"),
+    ("concerned", "concerned", "show concern"), ("confused", "confused", "be puzzled"),
+    ("suspicious", "suspicious", "be jokingly suspicious"), ("dizzy", "dizzy", "be dizzy"),
+    ("cry", "cry-slow", "cry in sympathy or as a joke"), ("jump", "jump", "jump with fright"),
+    ("slow_nod", "head-nod-slow", "agree warmly"))})
 
 
 class MotionController:
@@ -79,6 +87,7 @@ class MotionController:
         self._lock = threading.Lock()
         self._last_wheels = -1e9
         self.history = []
+        self.player = None  # starts a built-in action (ReactionEngine.play_action keeps the light right)
 
     # ------------------------------------------------------------------
     def prompt_guidance(self, extra=None):
@@ -186,6 +195,9 @@ class MotionController:
                         ok = self.robot.move_head(*step[1:]) is True and ok
                     elif kind == "arms":
                         ok = self.robot.move_arms(*step[1:]) is True and ok
+                    elif kind == "builtin":
+                        play = self.player or getattr(self.robot, "play_action", None)
+                        ok = bool(play and play(step[1]) is True) and ok
                     elif kind == "wait":
                         self._sleep(step[1])
             finally:
@@ -209,4 +221,4 @@ class MotionController:
     def get_status(self):
         return {"module": "MotionController", "enabled": self.enabled, "patrol_mode": self.enabled,
                 "speed": self.speed, "min_clearance_m": MIN_CLEARANCE_M,
-                "wheel_cooldown_s": WHEEL_COOLDOWN_S, "actions": sorted(ACTIONS), "recent": self.history[-10:]}
+                "wheel_cooldown_s": WHEEL_COOLDOWN_S, "actions": sorted(n for n, a in ACTIONS.items() if a[3][0][0] != "builtin"), "recent": self.history[-10:]}

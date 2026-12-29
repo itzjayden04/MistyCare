@@ -205,6 +205,7 @@ def _describe_wheels(linear, angular):
 
 def tap_robot(robot, log=None):
     """Wrap a robot's output methods so every command is recorded. Behaviour is unchanged."""
+    from robot.builtins import ACTIONS, IMAGES, SOUNDS
     log = log or activity
     if robot is None or getattr(robot, "_activity_tapped", False):
         return robot
@@ -269,6 +270,26 @@ def tap_robot(robot, log=None):
             log.set_state(arms={"left": left, "right": right})
         log.record(OUT, "body", "Move arms", f"left {left:.0f}°, right {right:.0f}°", ok, every=1.0)
 
+    def acted(ok, name):
+        label, _, _, expression, arm, pose = ACTIONS.get(name, (name, "", 0, None, None, None))
+        if ok:
+            changes = {"expression": expression} if expression else {}
+            if arm:
+                changes["arms"] = {"left": max(-29, arm[0]), "right": max(-29, arm[1])}
+            if pose:
+                changes["head"] = dict(zip(("pitch", "roll", "yaw"), pose))
+            log.set_state(**changes)
+        log.record(OUT, "body", f"Built-in action: {label}", ok=ok)
+
+    def pictured(ok, name):
+        label, _, expression = IMAGES.get(name, (name, "", None))
+        if ok and expression:
+            log.set_state(expression=expression)
+        log.record(OUT, "face", f"Built-in image: {label}", ok=ok)
+
+    def sounded(ok, name):
+        log.record(OUT, "speech", f"Built-in sound: {SOUNDS.get(name, (name,))[0]}", ok=ok)
+
     def voice(ok, speech_rate=None, pitch=None, volume=None):
         log.record(OUT, "speech", "Voice settings", f"rate {speech_rate}, pitch {pitch}, volume {volume}", ok)
 
@@ -279,7 +300,8 @@ def tap_robot(robot, log=None):
     for name, describe in (("move", moved), ("stop", stopped), ("speak", spoke), ("stop_speaking", quiet),
                            ("set_led", lit), ("set_led_pattern", pulsed), ("set_expression", faced),
                            ("move_head", head), ("move_arms", arms), ("set_voice", voice),
-                           ("record_audio", listened)):
+                           ("record_audio", listened), ("play_action", acted),
+                           ("show_image", pictured), ("play_sound", sounded)):
         wrap(name, describe)
     robot._activity_tapped = True
     return robot

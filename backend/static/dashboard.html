@@ -266,6 +266,22 @@
       <div id="mc-action-buttons" class="led-buttons" style="margin-top:8px"></div>
       <p id="mc-action-log" class="subtle"></p>
     </section>
+    <section class="panel"><h2>Built-in actions</h2>
+      <p class="subtle">Misty's own ready-made actions: face, light, head and arms. None of them drives the wheels. The light returns to Aisty's own colour afterwards.</p>
+      <div id="builtin-actions" class="led-buttons"></div>
+    </section>
+    <section class="panel"><h2>Built-in images</h2>
+      <p class="subtle">Shown on Aisty's face until its next reaction.</p>
+      <div id="builtin-images" class="led-buttons"></div>
+    </section>
+    <section class="panel"><h2>Built-in sounds</h2>
+      <p class="subtle">Played through Aisty's speaker. Sounds Aisty plays by itself are off in quiet hours.</p>
+      <div id="builtin-sounds" class="led-buttons"></div>
+    </section>
+    <section class="panel"><h2>When Aisty uses them</h2>
+      <p class="subtle">These start by themselves. While Aisty listens it keeps still, and a safety alert keeps its own red light and pose.</p>
+      <table id="builtin-used"></table>
+    </section>
     <section class="panel"><h2>Lights and reactions</h2>
       <h3>Light states</h3><div id="mc-led-buttons" class="led-buttons"></div>
       <h3>Reactions</h3><div id="mc-reaction-buttons" class="led-buttons"></div>
@@ -601,6 +617,7 @@
           ["move", "Movement", "Drive, patrol and gestures", [["Drive & patrol", ["Drive", "Patrol mode and speed"]], ["Head & arms", ["Head and arms"]], ["Moves", ["Moves"]]]],
           ["senses", "Senses", "What Aisty sees, hears and feels", [["Sensors", ["Sensors", "What Aisty perceives"]], ["Voice activity", ["Voice interaction state", "Voice activity analysis"]]]],
           ["voice", "Voice, face & light", "How Aisty looks and sounds", [["Voice", ["Voice and ambient settings"]], ["Light & reactions", ["Lights and reactions"]], ["Direct control", ["Robot"]]]],
+          ["expressions", "Actions & sounds", "Misty's ready-made actions, images and sounds", [["Actions", ["Built-in actions"]], ["Images", ["Built-in images"]], ["Sounds", ["Built-in sounds"]], ["When used", ["When Aisty uses them"]]]],
           ["faces", "Faces", "Who Aisty knows", [["", ["Faces"]]]]]],
         ["system", "System", [
           ["system", "Health & modules", "Is everything running?", [["Health", ["System health"]], ["Modules", ["Background modules"]], ["AI", ["AI diagnostics", "Latest AI response processing"]]]],
@@ -854,6 +871,19 @@
         $("mc-led-buttons").replaceChildren(...help.leds.mistycare.map((l) => { const b = el("button", null, "secondary"); b.type = "button"; b.append(swatch(l.rgb), document.createTextNode(` ${l.state.toLowerCase().replace("_", " ")}`)); b.addEventListener("click", () => run(() => post("/api/v1/robot/led-state", { state: l.state }), `LED: ${l.state.toLowerCase()}`)); return b; }));
         $("mc-reaction-buttons").replaceChildren(...help.reactions.map((m) => { const b = el("button", m.toLowerCase().replaceAll("_", " "), "secondary"); b.type = "button"; b.addEventListener("click", () => run(() => post("/api/v1/robot/reaction", { moment: m }), `Reaction: ${m.toLowerCase()}`)); return b; }));
       };
+      const loadBuiltins = async () => {
+        const b = await hub.api("/api/v1/robot/builtins"), label = {};
+        for (const kind of ["action", "image", "sound"]) {
+          $(`builtin-${kind}s`).replaceChildren(...b[`${kind}s`].map((x) => {
+            label[x.name] = `${x.emoji} ${x.label}`;
+            const button = el("button", label[x.name], "secondary"); button.type = "button";
+            button.addEventListener("click", () => run(() => post("/api/v1/robot/builtins", { kind, name: x.name }), `${kind[0].toUpperCase()}${kind.slice(1)}: ${x.label}`));
+            return button;
+          }));
+        }
+        const row = (cells, tag) => { const tr = el("tr"); tr.append(...cells.map((c) => el(tag, c))); return tr; };
+        $("builtin-used").replaceChildren(row(["When", "Action", "Sound"], "th"), ...b.used.map((u) => row([u.when, label[u.action] || u.action || "-", label[u.sound] || "-"], "td")));
+      };
       const loadMotion = async () => {
         const m = await hub.api("/api/v1/robot/autonomy");
         $("mc-autonomy").checked = !!m.enabled;
@@ -911,10 +941,10 @@
       $("mc-speed").addEventListener("input", (e) => showSpeed(e.target.value));
       $("mc-speed").addEventListener("change", (e) => run(() => post("/api/v1/robot/speed", { speed: Number(e.target.value) }, "PUT"), `Speed set to ${Math.round(e.target.value * 100)}% of the limit.`));
       $("mc-autonomy").addEventListener("change", (e) => run(async () => { await post("/api/v1/robot/autonomy", { enabled: e.target.checked }, "PUT"); await loadMotion(); }, e.target.checked ? "Patrol mode on: Aisty may move by itself." : "Patrol mode off: Aisty moves only when asked."));
-      window.addEventListener("mistycare:connected", () => { loadHelp().catch((e) => hub.notice(e.message, true)); loadFaces(); loadMotion().catch(() => {}); loadPet().catch(() => {}); });
+      window.addEventListener("mistycare:connected", () => { loadHelp().catch((e) => hub.notice(e.message, true)); loadFaces(); loadMotion().catch(() => {}); loadPet().catch(() => {}); loadBuiltins().catch(() => {}); });
       window.addEventListener("mistycare:refresh", loadFaces);
       window.addEventListener("mistycare:refresh", () => loadPet().catch(() => {}));
-      window.addEventListener("mistycare:disconnected", () => { for (const id of ["faces-list", "help-leds", "help-native", "help-tiers", "mc-led-buttons", "mc-reaction-buttons"]) $(id).replaceChildren(el("p", "Disconnected.", "empty")); });
+      window.addEventListener("mistycare:disconnected", () => { for (const id of ["faces-list", "help-leds", "help-native", "help-tiers", "mc-led-buttons", "mc-reaction-buttons", "builtin-actions", "builtin-images", "builtin-sounds"]) $(id).replaceChildren(el("p", "Disconnected.", "empty")); });
     })();
   </script>
   <script src="/dashboard/assets/aisty3d.js"></script>

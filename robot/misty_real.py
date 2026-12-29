@@ -24,6 +24,7 @@ import requests
 
 from monitoring.error_handler import handle_error
 from monitoring.logger import setup_logger
+from robot.builtins import ACTIONS, IMAGES, SOUNDS, script_is_safe
 from robot.robot_interface import RobotInterface
 
 logger = setup_logger("AIstyCARE.MistyReal")
@@ -67,6 +68,7 @@ class MistyRealRobot(RobotInterface):
         self.last_error = None
         self._mic_lock = threading.Lock()  # Misty records one thing at a time
         self._recordings = 0
+        self._scripts, self._scripts_retry_at = None, 0.0
 
     # ------------------------------------------------------------------
     # HTTP helpers (8.2)
@@ -109,6 +111,7 @@ class MistyRealRobot(RobotInterface):
             "ip_address": device.get("ipAddress"),
         }
         self.connected = True
+        self._scripts, self._scripts_retry_at = None, 0.0  # read again: actions can be edited on the robot
         logger.info("Connected to Misty 2. Robot version: %s", self.device.get("robot_version"))
         return True
 
@@ -417,6 +420,44 @@ class MistyRealRobot(RobotInterface):
         if ok:
             self.expression = expression.strip().upper()
         return ok
+
+    # ------------------------------------------------------------------
+    # Misty's built-in actions, images and sounds
+    # ------------------------------------------------------------------
+
+    def _builtin_action_ok(self, name):
+        """The action exists on this robot and its script only uses face, light, head, arms and sound."""
+        if self._scripts is None:
+            if time.monotonic() < self._scripts_retry_at:
+                return False
+            listed = self._request("GET", "/api/actions")
+            if not isinstance(listed, list):
+                self._scripts_retry_at = time.monotonic() + 60
+                return False
+            self._scripts = {a.get("name"): a.get("script") for a in listed if isinstance(a, dict)}
+        if not script_is_safe(self._scripts.get(name)):
+            logger.warning("Built-in action %s is missing or uses commands that are not allowed.", name)
+            return False
+        return True
+
+    def play_action(self, name: str) -> bool:
+        if not self.connected or name not in ACTIONS or not self._builtin_action_ok(name):
+            return False
+        ok = self._ok("POST", "/api/actions/start", {"name": name})
+        if ok and ACTIONS[name][3]:
+            self.expression = ACTIONS[name][3]
+        return ok
+
+    def show_image(self, name: str) -> bool:
+        if not self.connected or name not in IMAGES:
+            return False
+        ok = self._ok("POST", "/api/images/display", {"FileName": name})
+        if ok and IMAGES[name][2]:
+            self.expression = IMAGES[name][2]
+        return ok
+
+    def play_sound(self, name: str) -> bool:
+        return self.connected and name in SOUNDS and self._ok("POST", "/api/audio/play", {"FileName": name})
 
     # ------------------------------------------------------------------
     # State monitoring (8.7)

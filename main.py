@@ -464,6 +464,7 @@ class MistyCareApplication:
             notifications=notifications,
         )
         assistant.motion = motion
+        motion.player = assistant.reactions.play_action
         self.conversation_engine.action_guidance_provider = motion.prompt_guidance
         faces = FaceService(self.robot, notifications=notifications,
                             detection_pipeline=self.services.get("detection_pipeline"))
@@ -480,6 +481,7 @@ class MistyCareApplication:
         )
         pet.enabled = Config.PET_BEHAVIOUR
         assistant.pet = pet
+        pet.play_sound = assistant.reactions.play_sound
         self.conversation_engine.action_guidance_provider = lambda: motion.prompt_guidance(pet.prompt_actions())
         assistant.reactions.yaw_provider = lambda: pet.head_yaw
         if robot_mode == "REAL":
@@ -529,6 +531,8 @@ class MistyCareApplication:
             notify=lambda title, level="INFO": notifications.notify(title, level=level, category="CARE"),
             quiet=quiet_hours_service.is_active,
         )
+        assistant.reactions.quiet_provider = quiet_hours_service.is_active
+        assistant.care.on_cheer = lambda: assistant.reactions.play_action("party", force=True)
         self.services.update({"care": care, "timeline": timeline, "notifications": notifications, "assistant": assistant,
                               "faces": faces, "announcer": notifications.announcer, "motion": motion,
                               "pet": pet, "perception": perception})

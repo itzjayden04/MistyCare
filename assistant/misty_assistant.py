@@ -92,6 +92,7 @@ class MistyAssistant:
         self.is_wake = wake_matcher or identity.is_wake_phrase
         self.reactions = ReactionEngine(robot, charging_provider=self._is_charging, led_override=self._led_for)
         self.reactions.held_parts_provider = self._held_parts
+        self.reactions.speaking_provider = self._speaking
         self.typed_only = False  # simulation: plan and run tasks, but no microphone
         self.awake_until = 0.0
         self.last_spoken, self.last_spoken_at, self.last_question_at = None, None, None
@@ -144,6 +145,7 @@ class MistyAssistant:
 
     def stop(self, timeout=8):
         self._stop.set()
+        self.reactions.cancel()
         if self.care is not None:
             self.care.cancel()
         for thread in self._threads:
@@ -231,6 +233,8 @@ class MistyAssistant:
         self.awake_until = 0.0
         if announce:
             self._say_and_wait("Okay, I'll rest now. Say Hello Aisty when you need me.")
+            self.reactions.react("BEDTIME")
+            self._sleep(2.5)  # let it lie down before the light goes back to resting
         self._back_to_rest()
         self._notify("Aisty is resting (purple). Say \"Hello Aisty\" to wake it.", "INFO")
 
@@ -566,7 +570,7 @@ class MistyAssistant:
         text, moment, action, pet_job, job = None, "SPEAKING", None, None, None
         try:
             if kind == "CHAT" and self.companion is not None:
-                self.reactions.react("THINKING")
+                self.reactions.react("PONDERING")
                 result = self.companion.chat(payload["text"], conversation_id=self.conversation_id)
                 if result.get("success"):
                     self.conversation_id = result.get("conversation_id")
@@ -575,7 +579,7 @@ class MistyAssistant:
                 else:
                     text = result.get("fallback_response") or "Sorry, I'm having trouble thinking right now."
             elif kind == "ACTIVITY" and self.companion is not None:
-                self.reactions.react("THINKING")
+                self.reactions.react("PONDERING")
                 result = self.companion.create_activity(payload["activity"], topic=payload.get("topic"),
                                                         conversation_id=self.conversation_id)
                 text = (result.get("speech_text") or result.get("response")) if result.get("success") \
@@ -654,7 +658,7 @@ class MistyAssistant:
         activity.step("Action", f"Say it with the {moment.lower().replace('_', ' ')} face and gesture"
                       + (f", then do the {str(job[1][0]).replace('_', ' ')} move" if job and job[1] else "") + ".")
         # Don't move a head or arms another running task is using (e.g. joke while following).
-        self.reactions.react(moment, skip=self._held_parts(exclude=task.id))
+        self.reactions.react(moment, skip=self._held_parts(exclude=task.id), builtin=not (pet_job or job or action))
         self._say(text)
         self._task_until[task.id] = self.busy_until  # a spoken task is done when the line ends
         if pet_job:
@@ -741,7 +745,7 @@ class MistyAssistant:
         """Camera mood/posture cue -> a gentle check-in (tier 2) or a smile back."""
         if kind == "HAPPY":
             if self.state == "IDLE" and not self._speaking():
-                self.reactions.react("JOKE")  # smile back, playful arms
+                self.reactions.react("SMILE_BACK")
             return None
         text = self.CHECK_IN_TEXT.get(kind)
         if text is None:
