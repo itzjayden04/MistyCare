@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - PET-LIKE BEHAVIOUR TEST (OFFLINE)
+# AISTYCARE - PET-LIKE BEHAVIOUR TEST (OFFLINE)
 # Owner request 2026-12-08: turn to the voice, look at people, come/follow/handshake
 # ==========================================
 
@@ -13,7 +13,7 @@ from robot.simulation import MistySimulation
 
 
 class Robot(MistySimulation):
-    """Simulated Misty whose IMU yaw follows the turn commands."""
+    """Simulated Aisty whose IMU yaw follows the turn commands."""
 
     def __init__(self, sensors):
         super().__init__()
@@ -74,7 +74,7 @@ def run_tests():
     assert abs(wrap(sensors.yaw - 0)) >= 90
     print("Turn to voice passed.")
 
-    # Touching something in front (4 cm): no body turn, head only, and Misty says why in the log.
+    # Touching something in front (4 cm): no body turn, head only, and Aisty says why in the log.
     pet, robot, sensors, *_ = make()
     sensors.front = 0.04
     sensors.speech = 90 + 150
@@ -116,8 +116,8 @@ def run_tests():
     # 4. Safety: charging, alert, movement off, already busy.
     pet, robot, sensors, charging, alert, *_ = make()
     charging[0] = True
-    assert pet.check("follow") == "Misty is on its charger"
-    assert pet.approach() == {"success": False, "reason": "Misty is on its charger"}
+    assert pet.check("follow") == "Aisty is on its charger"
+    assert pet.approach() == {"success": False, "reason": "Aisty is on its charger"}
     charging[0] = False
     alert[0] = True
     assert pet.check("approach") == "a safety alert is active"
@@ -164,7 +164,7 @@ def run_tests():
     assert said[-1] == "I lost you. I'll wait here."
     assert sum(1 for e in robot.log if e[0] == "move" and e[1] > 0) >= 2
     assert robot.log[-1] == ("stop",) and pet.mode == "IDLE"
-    # A face far to the side makes Misty turn its body first.
+    # A face far to the side makes Aisty turn its body first.
     pet, robot, sensors, *_ = make()
     sensors.face = {"bearing": 40.0, "elevation": 0.0, "label": "unknown person", "time": 0}
     pet.head_yaw = 20.0
@@ -210,18 +210,18 @@ def run_tests():
     print("Idle behaviour passed.")
 
     # 8. Voice commands.
-    for said_text, behaviour in (("follow me", "follow"), ("misty come with me", "follow"),
+    for said_text, behaviour in (("follow me", "follow"), ("aisty come with me", "follow"),
                                  ("shake my hand", "handshake"), ("can you give me your hand", "handshake"),
-                                 ("look at me misty", "face_person"), ("come here misty", "approach"),
+                                 ("look at me aisty", "face_person"), ("come here aisty", "approach"),
                                  ("come to me", "approach")):
         parsed = intents.parse(said_text)
         assert parsed["payload"] == {"type": "PET", "behaviour": behaviour}, (said_text, parsed)
-    for said_text in ("stay", "misty stay there", "stop following", "stop"):
+    for said_text in ("stay", "aisty stay there", "stop following", "stop"):
         assert intents.parse(said_text) == {"action": "CONTROL", "control": "CANCEL_CURRENT"}, said_text
     assert intents.parse("I want to stay home today")["kind"] == "CONVERSATION"
     print("Voice commands passed.")
 
-    # 9. Live sensor feed parsing (message shapes seen on the owner's Misty).
+    # 9. Live sensor feed parsing (message shapes seen on the owner's Aisty).
     clock = [10.0]
     feed = MistySensorFeed("ws://misty/pubsub", clock=lambda: clock[0])
     feed.handle(json.dumps({"eventName": "MCimu", "message": {"yaw": 177.7, "pitch": 0.1}}))
@@ -253,14 +253,14 @@ def run_tests():
     tof("DownFrontLeft", 0.3)  # drop-off
     assert feed.clearance("front") == 0.0
     assert feed.clearance("back") is None  # back sensors silent: unknown
-    clock[0] = 27.0  # Misty repeats an unchanged reading only every 1-2 s: still fresh
+    clock[0] = 27.0  # Aisty repeats an unchanged reading only every 1-2 s: still fresh
     assert feed.clearance("front") == 0.0
     clock[0] = 30.0
     assert feed.clearance("front") is None  # readings too old
     feed.handle("not json")
     print("Sensor feed passed.")
 
-    # 10. Patrol mode off: calling Misty turns only its head, never its body.
+    # 10. Patrol mode off: calling Aisty turns only its head, never its body.
     pet, robot, sensors, *_ = make()
     pet.motion.set_enabled(False)
     sensors.speech = 90 + 120
@@ -335,7 +335,7 @@ def run_tests():
     pet.motion.set_enabled(True)
     clock[0] += 31
     assert pet.patrol_step() == "rest" and robot.log[-1][0] == "head"  # bout over: pause, look around
-    # Someone calls Misty / says stay: roaming stops at once and pauses.
+    # Someone calls Aisty / says stay: roaming stops at once and pauses.
     pet._phase, pet._phase_until, pet.mode = "ROAM", clock[0] + 30, "PATROL"
     pet.pause_patrol()
     assert pet.mode == "IDLE" and pet._phase == "REST" and robot.log[-1] == ("stop",)
@@ -375,7 +375,7 @@ def run_tests():
     sensors.front = 0.0
     assert pet.manual_drive(1, 0)["reason"] == "drop-off front"
     charging[0] = True
-    assert pet.manual_drive(0, 1)["reason"] == "Misty is on its charger"
+    assert pet.manual_drive(0, 1)["reason"] == "Aisty is on its charger"
     assert pet.manual_drive(0, 0) == {"success": True, "stopped": True} and robot.log[-1] == ("stop",)
     pet.mode, pet._manual_at = "MANUAL", clock[0]
     clock[0] += 4
@@ -383,7 +383,7 @@ def run_tests():
     assert pet.mode == "IDLE"  # page closed while driving: back to idle
     print("Drive pad passed.")
 
-    # 15. Always-on sensors: touch, bump, hazard, battery reach the feed and Misty reacts.
+    # 15. Always-on sensors: touch, bump, hazard, battery reach the feed and Aisty reacts.
     clock = [100.0]
     feed = MistySensorFeed("ws://misty/pubsub", clock=lambda: clock[0])
     touched, bumped = [], []

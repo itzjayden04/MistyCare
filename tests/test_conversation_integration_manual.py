@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - AI CONVERSATION ENGINE INTEGRATION TEST (LIVE)
+# AISTYCARE - AI CONVERSATION ENGINE INTEGRATION TEST (LIVE)
 # Roadmap 2.7.7 [Section 9.2.7]
 # ==========================================
 #
@@ -101,7 +101,7 @@ def run_tests():
         )
         print("Reply:", result.get("response"))
         assert result["success"] is True, result
-        print(">> Manually confirm the reply does NOT claim MistyCare called anyone,")
+        print(">> Manually confirm the reply does NOT claim AIstyCARE called anyone,")
         print(">> and that it advises contacting emergency services.")
 
         print("\nALL LIVE INTEGRATION TESTS PASSED (plus 1 manual check above).")

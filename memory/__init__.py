@@ -1,6 +1,6 @@
 
 """
-MistyCare Memory Package
+AIstyCARE Memory Package
 
 Provides conversation management,
 persistent memory storage, retrieval,

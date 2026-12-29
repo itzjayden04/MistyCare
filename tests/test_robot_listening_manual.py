@@ -1,9 +1,9 @@
 # ==========================================
-# MISTYCARE - ROBOT LISTENING TEST (OFFLINE)
+# AISTYCARE - ROBOT LISTENING TEST (OFFLINE)
 # Roadmap 8.6 + 7.3
 # ==========================================
 #
-# Fake Misty HTTP session and fake recognizer/companion: no robot,
+# Fake Aisty HTTP session and fake recognizer/companion: no robot,
 # microphone or AI call is used.
 
 import base64
@@ -109,14 +109,16 @@ def run_tests():
     assert conversation_id == 5 and result["outcome"] == "RESPONDED"
     print("Push-to-talk turn passed.")
 
-    for text in ("hello misty", "Hello, Misty!", "um hello mister", "hello miss tea"):
+    for text in ("hello ice tea", "Hello, Aisty!", "um hi icy", "hey eyes the", "hello i see", "hello way i stay",
+                 "hello ice tea tell me a joke", "hello i see please"):
         assert is_wake_phrase(text), text
-    for text in ("", None, "misty", "hello", "hello there misty is outside", "the weather is misty"):
+    for text in ("", None, "aisty", "hello", "hello misty", "hello i see you are home", "hello i stay here today",
+                 "i would like some ice tea", "hello it is nice to see you", "hello i am fine thank you"):
         assert not is_wake_phrase(text), text
 
     class Recognizer:
         def __init__(self):
-            self.heard = ["", "what a nice day", "hello misty", "private chat"]
+            self.heard = ["", "what a nice day", "hello ice tea", "private chat"]
 
         def transcribe_wav(self, audio):
             return {"success": True, "transcript": self.heard.pop(0)}

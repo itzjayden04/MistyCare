@@ -1,6 +1,6 @@
 
 """
-MistyCare - Base Repository
+AIstyCARE - Base Repository
 
 Provides standardized CRUD operations
 for SQLAlchemy database models.
@@ -21,7 +21,7 @@ from monitoring.error_handler import handle_error
 # LOGGER
 # ==========================================
 
-logger = setup_logger("MistyCare.Repository")
+logger = setup_logger("AIstyCARE.Repository")
 
 
 # ==========================================

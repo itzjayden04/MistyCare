@@ -1,6 +1,6 @@
 
 # ==========================================
-# MISTYCARE - AI REQUEST BUILDER TEST
+# AISTYCARE - AI REQUEST BUILDER TEST
 # Section 9.2.3
 # ==========================================
 
@@ -54,7 +54,7 @@ def run_tests():
     print("\n[TEST 3] Building basic request...")
 
     result = builder.build_request(
-        current_message="Hello MistyCare."
+        current_message="Hello AIstyCARE."
     )
 
     print(result["message"])
@@ -66,7 +66,7 @@ def run_tests():
     assert request["messages"][0]["role"] == "system"
     assert request["messages"][-1]["role"] == "user"
     assert request["messages"][-1]["content"] == (
-        "Hello MistyCare."
+        "Hello AIstyCARE."
     )
 
     print("Basic request passed.")

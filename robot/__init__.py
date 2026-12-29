@@ -1,8 +1,8 @@
 """
-MistyCare Robot Package
+AIstyCARE Robot Package
 
 Provides the robot interface and simulation
-implementation for MistyCare.
+implementation for AIstyCARE.
 """
 
 from robot.robot_interface import RobotInterface

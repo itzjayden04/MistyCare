@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - REAL MISTY ADAPTER TEST (OFFLINE)
+# AISTYCARE - REAL MISTY ADAPTER TEST (OFFLINE)
 # Roadmap 8.1 - 8.8
 # ==========================================
 #

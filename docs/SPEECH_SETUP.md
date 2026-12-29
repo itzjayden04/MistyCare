@@ -1,6 +1,6 @@
 # Offline speech input
 
-MistyCare accepts caller-provided WAV audio through the authenticated local API. Audio must be uncompressed mono PCM16, 8–48 kHz, no more than 120 seconds and 4 MB. The service analyzes the bytes in memory and does not save them. It does not open the PC microphone.
+AIstyCARE accepts caller-provided WAV audio through the authenticated local API. Audio must be uncompressed mono PCM16, 8–48 kHz, no more than 120 seconds and 4 MB. The service analyzes the bytes in memory and does not save them. It does not open the PC microphone.
 
 ## Optional decoder setup
 
@@ -10,9 +10,9 @@ The application uses Python 3.13 on Windows. Install the optional decoder into t
 .\.venv\Scripts\python.exe -m pip install -r requirements-speech.txt
 ```
 
-Download a Vosk-compatible offline model for the desired language from the [Vosk model catalog](https://alphacephei.com/vosk/models), extract it locally, and set `SPEECH_MODEL_PATH` in the local `.env` to the extracted model directory. Restart MistyCare after changing the environment setting. The `.env` file is private and must not be committed.
+Download a Vosk-compatible offline model for the desired language from the [Vosk model catalog](https://alphacephei.com/vosk/models), extract it locally, and set `SPEECH_MODEL_PATH` in the local `.env` to the extracted model directory. Restart AIstyCARE after changing the environment setting. The `.env` file is private and must not be committed.
 
-The decoder is the established offline `vosk` package (pinned in `requirements-speech.txt`; it replaced an unverified `utterpy` pin on 2026-12-01). It is optional so the rest of MistyCare still starts without it, and speech recognition then shows as unavailable. Validate recognition accuracy for your chosen language before relying on it. A small English model (for example `vosk-model-small-en-us-0.15`) is a good starting point on a laptop.
+The decoder is the established offline `vosk` package (pinned in `requirements-speech.txt`; it replaced an unverified `utterpy` pin on 2026-12-01). It is optional so the rest of AIstyCARE still starts without it, and speech recognition then shows as unavailable. Validate recognition accuracy for your chosen language before relying on it. A small English model (for example `vosk-model-small-en-us-0.15`) is a good starting point on a laptop.
 
 Transcripts whose average word confidence is below 0.5 are reported as `LOW_CONFIDENCE`. The voice pipeline then asks the user to repeat instead of sending uncertain text to the AI.
 

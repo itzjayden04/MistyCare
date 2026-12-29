@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - BACKEND, API & CONTROL LAYER TEST
+# AISTYCARE - BACKEND, API & CONTROL LAYER TEST
 # Roadmap 9.1 - 9.7 (also 13.2 / 13.3 integration)
 # ==========================================
 #
@@ -88,7 +88,7 @@ def run_tests():
         # 9.4 Feature coordination across modules
         # ------------------------------------------
         print("\n[9.4] Feature coordination...")
-        chat = client.post("/api/v1/chat", headers=admin, json={"message": "Hello Misty", "speak_response": True})
+        chat = client.post("/api/v1/chat", headers=admin, json={"message": "Hello Aisty", "speak_response": True})
         assert chat.status_code == 200, chat.text
         chat = chat.json()
         assert chat["response"] == "Hello from the fake model." and chat["speech"]["success"]
@@ -169,7 +169,7 @@ def run_tests():
         assert "/api/v1/system/modules/{module}" in routes and "/api/v1/chat" in routes
         assert {"ADMIN", "VIEWER"} <= {entry["role"] for entry in audit}
         dump = str(audit)
-        for secret in (ADMIN, VIEWER, "Hello Misty", "Drink water"):
+        for secret in (ADMIN, VIEWER, "Hello Aisty", "Drink water"):
             assert secret not in dump, secret
         security = client.get("/api/v1/system/security", headers=admin).json()
         assert security["viewer_token_configured"] is True and security["bind_address"] == "127.0.0.1"

@@ -1,6 +1,6 @@
 
 # ==========================================
-# MISTYCARE - SYSTEM PROMPT TEST
+# AISTYCARE - SYSTEM PROMPT TEST
 # Section 9.2.2
 # ==========================================
 
@@ -35,7 +35,7 @@ def run_tests():
 
     assert isinstance(prompt, str)
     assert len(prompt) > 0
-    assert "MistyCare" in prompt
+    assert "AIstyCARE" in prompt
 
     print("Default system prompt retrieval passed.")
 

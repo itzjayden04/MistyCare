@@ -18,7 +18,7 @@ class SafetyEscalationService:
     MAX_BATCH_SIZE = 200
 
     def __init__(self, repository=None, mode="SIMULATION"):
-        self.logger = setup_logger("MistyCare.SafetyEscalation")
+        self.logger = setup_logger("AIstyCARE.SafetyEscalation")
         self.repository = repository or SafetyEscalationRepository()
         self.mode = str(mode).strip().upper()
 

@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - DATA RETENTION
+# AISTYCARE - DATA RETENTION
 # Roadmap 12.1 / 12.6
 # ==========================================
 
@@ -23,6 +23,8 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func
 
 from database.schema import (
+    CareEntry,
+    CareNote,
     Conversation,
     ConversationMessage,
     DataManagementAudit,
@@ -168,6 +170,17 @@ class DataRetentionService:
                 if not dry_run and ids:
                     session.query(ReminderEvent).filter(ReminderEvent.id.in_(ids)).delete(synchronize_session=False)
                     self._audit(session, "RETENTION_DELETE", "REMINDER_EVENT", len(ids))
+
+            # Homecare (2026-12-30): health records are important, finished list items and messages everyday.
+            for key, query in (
+                ("care_records", session.query(CareEntry).filter(CareEntry.occurred_at < important_cutoff)),
+                ("finished_care_notes", session.query(CareNote).filter(
+                    CareNote.status != "OPEN", CareNote.updated_at < everyday_cutoff)),
+            ):
+                counts[key] = query.count()
+                if not dry_run and counts[key]:
+                    query.delete(synchronize_session=False)
+                    self._audit(session, "RETENTION_DELETE", "CARE", counts[key])
 
             diagnostics = session.query(DiagnosticEvent).filter(
                 DiagnosticEvent.occurred_at < everyday_cutoff.astimezone(timezone.utc).isoformat())

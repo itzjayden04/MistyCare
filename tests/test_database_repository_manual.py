@@ -1,6 +1,6 @@
 
 """
-MistyCare - Repository Layer Test
+AIstyCARE - Repository Layer Test
 
 Tests:
 1. Repository initialization
@@ -26,7 +26,7 @@ from database import (
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.RepositoryTest")
+logger = setup_logger("AIstyCARE.RepositoryTest")
 
 
 # ==========================================
@@ -93,7 +93,7 @@ print("\n========== RECORD CREATION ==========")
 
 created_record = repository.create({
 
-    "name": "MistyCare Repository Test",
+    "name": "AIstyCARE Repository Test",
 
     "description": "Initial test record"
 
@@ -101,7 +101,7 @@ created_record = repository.create({
 
 assert created_record.id is not None
 
-assert created_record.name == "MistyCare Repository Test"
+assert created_record.name == "AIstyCARE Repository Test"
 
 record_id = created_record.id
 
@@ -122,7 +122,7 @@ retrieved_record = repository.get_by_id(
 
 assert retrieved_record is not None
 
-assert retrieved_record.name == "MistyCare Repository Test"
+assert retrieved_record.name == "AIstyCARE Repository Test"
 
 print("Record retrieved successfully.")
 
@@ -182,7 +182,7 @@ updated_record = repository.update(
 
     {
 
-        "name": "Updated MistyCare Record",
+        "name": "Updated AIstyCARE Record",
 
         "description": "Updated test description"
 
@@ -192,7 +192,7 @@ updated_record = repository.update(
 
 assert updated_record is not None
 
-assert updated_record.name == "Updated MistyCare Record"
+assert updated_record.name == "Updated AIstyCARE Record"
 
 assert updated_record.description == "Updated test description"
 

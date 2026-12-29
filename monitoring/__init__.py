@@ -1,6 +1,6 @@
 
 """
-MistyCare Monitoring Package
+AIstyCARE Monitoring Package
 
 Centralized logging, error handling,
 health reporting and system monitoring.

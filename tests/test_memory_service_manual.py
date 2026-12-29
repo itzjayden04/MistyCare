@@ -1,6 +1,6 @@
 
 """
-MistyCare - Memory Service Test
+AIstyCARE - Memory Service Test
 
 Tests:
 1. Service initialization
@@ -25,7 +25,7 @@ from memory import MemoryService
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.MemoryServiceTest")
+logger = setup_logger("AIstyCARE.MemoryServiceTest")
 
 
 # ==========================================
@@ -69,7 +69,7 @@ user_message_id = service.store_message(
 
     "USER",
 
-    "Hello MistyCare."
+    "Hello AIstyCARE."
 
 )
 
@@ -79,7 +79,7 @@ assistant_message_id = service.store_message(
 
     "ASSISTANT",
 
-    "Hello! I am MistyCare."
+    "Hello! I am AIstyCARE."
 
 )
 

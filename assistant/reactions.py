@@ -1,4 +1,4 @@
-"""Human-like reactions while Misty works (owner requirement 6).
+"""Human-like reactions while Aisty works (owner requirement 6).
 
 Each moment maps to a face, an LED state from ``led_scheme`` and a small
 head/arm gesture. Gestures never drive the wheels.
@@ -16,7 +16,7 @@ ALERT_LED = led_scheme.SCHEME["ALERT"][0]
 REACTIONS = {
     "IDLE": ("NEUTRAL", "IDLE", (0, 0, 0), (90, 90)),
     "WAKE": ("HAPPY", "LISTENING", (-10, 0, 0), (90, -20)),        # look up, wave right arm
-    "WAKE_GREET": ("HAPPY", "THINKING", (-10, 0, 0), (90, -20)),   # answering "Hello Misty" (not yet listening)
+    "WAKE_GREET": ("HAPPY", "THINKING", (-10, 0, 0), (90, -20)),   # answering "Hello Aisty" (not yet listening)
     "LISTENING": ("CURIOUS", "LISTENING", None, None),  # keep still: motor noise spoils the recording
     "THINKING": ("CURIOUS", "THINKING", (-15, 0, 15), None),       # glance up and aside
     "WORKING": ("NEUTRAL", "WORKING", (0, 0, 0), (90, 90)),
@@ -49,7 +49,7 @@ class ReactionEngine:
         self.led_state = None
         self.yaw_provider = None  # keeps the head turned towards the person during gestures
         # Body parts another task is using right now ("HEAD", "ARMS"): gestures leave them alone
-        # so Misty can e.g. tell a joke while it follows someone (2026-12-09).
+        # so Aisty can e.g. tell a joke while it follows someone (2026-12-09).
         self.held_parts_provider = None
 
     def _charging(self):

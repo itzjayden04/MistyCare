@@ -1,6 +1,6 @@
 
 """
-MistyCare - Database Session Manager
+AIstyCARE - Database Session Manager
 
 Provides standardized transactional database sessions
 with automatic commit, rollback and closure.
@@ -18,7 +18,7 @@ from monitoring.error_handler import handle_error
 # LOGGER
 # ==========================================
 
-logger = setup_logger("MistyCare.SessionManager")
+logger = setup_logger("AIstyCARE.SessionManager")
 
 
 # ==========================================

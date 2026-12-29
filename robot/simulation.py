@@ -1,5 +1,5 @@
 """
-MistyCare - Robot Simulation
+AIstyCARE - Robot Simulation
 
 Simulates Misty 2 robot operations
 without requiring physical hardware.
@@ -16,7 +16,7 @@ from monitoring.health_check import report_health
 # LOGGER
 # ==========================================
 
-logger = setup_logger("MistyCare.RobotSimulation")
+logger = setup_logger("AIstyCARE.RobotSimulation")
 
 
 # ==========================================
@@ -28,7 +28,7 @@ class MistySimulation(RobotInterface):
     """
     Simulated implementation of Misty 2.
 
-    This class allows MistyCare to test robot
+    This class allows AIstyCARE to test robot
     operations without physical hardware.
     """
 
@@ -248,7 +248,7 @@ class MistySimulation(RobotInterface):
             len(text)
         )
 
-        print("\n[MISTY SIMULATION] Speech output requested.")
+        print("\n[AISTY SIMULATION] Speech output requested.")
 
         return True
 

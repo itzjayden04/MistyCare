@@ -1,6 +1,6 @@
 
 """
-MistyCare - Memory Orchestrator Manual Test
+AIstyCARE - Memory Orchestrator Manual Test
 
 Tests memory retrieval and context assembly
 through the unified orchestration service.
@@ -38,7 +38,7 @@ test_memories = [
     {
 
         "content": (
-            "The user is developing MistyCare."
+            "The user is developing AIstyCARE."
         ),
 
         "category": "PROJECT"

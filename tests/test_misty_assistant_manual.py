@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - ALWAYS-ON ASSISTANT TEST (OFFLINE)
+# AISTYCARE - ALWAYS-ON ASSISTANT TEST (OFFLINE)
 # Owner requirements 2026-12-07, items 1-7
 # ==========================================
 #
@@ -148,7 +148,7 @@ def run_tests():
     assistant.step()
     assert timeline.current() is None and assistant.state == "IDLE"
     assert robot.led_color == dict(zip(("red", "green", "blue"), LISTENING_LED))  # still awake: blue
-    mono[0] += 601  # 10 minutes without commands -> purple, needs "Hello Misty" again
+    mono[0] += 601  # 10 minutes without commands -> purple, needs "Hello Aisty" again
     assistant.step()
     assert not assistant.is_awake() and robot.led_color == dict(zip(("red", "green", "blue"), IDLE_LED))
     assert said[-1].startswith("Okay, I'll rest now")
@@ -245,7 +245,7 @@ def run_tests():
     # Continuous listening: clips are transcribed in the background; the wake
     # phrase in one clip leads straight to the question, and the request is heard.
     assistant2, robot2, rec2, companion2, timeline2, notes2, said2, clock2, mono2 = build()
-    rec2.queue = ["", "background chatter", "hello misty", "tell me a joke"]
+    rec2.queue = ["", "background chatter", "hello aisty", "tell me a joke"]
     clips = []
     original_record = robot2.record_audio
 
@@ -268,8 +268,8 @@ def run_tests():
     assert cf.classify("tell me a joke", confidence=0.3)[0] == I                      # unclear sound
     assert cf.classify("the", confidence=0.9) == (I, "filler noise")                  # noise word
     assert cf.classify("banana", confidence=0.9) == (I, "too short")
-    assert cf.classify("I think the bus comes at five", confidence=0.9) == (I, "not addressed to Misty")
-    assert cf.classify("misty what time is it", confidence=0.9)[0] == C              # says "Misty"
+    assert cf.classify("I think the bus comes at five", confidence=0.9) == (I, "not addressed to Aisty")
+    assert cf.classify("aisty what time is it", confidence=0.9)[0] == C              # says "Aisty"
     assert cf.classify("remind me to call mum in ten minutes", confidence=0.9)[0] == C  # command
     assert cf.classify("stop", confidence=0.9)[0] == C
     assert cf.classify("go to sleep", confidence=0.9)[0] == S
@@ -277,18 +277,18 @@ def run_tests():
     assert cf.classify("I am fine thank you", confidence=0.9, last_question_at=100, now=160)[0] == I
     echo = cf.classify("why did the robot cross the road", confidence=0.9,
                        last_spoken="Why did the robot cross the road? To charge!", last_spoken_at=100, now=105)
-    assert echo == (I, "Misty's own voice")
+    assert echo == (I, "Aisty's own voice")
 
     assistant3, robot3, rec3, companion3, timeline3, notes3, said3, clock3, mono3 = build()
     assistant3._wake_up()
-    for heard in ("I think the bus comes at five", "the", "misty tell me a joke"):
+    for heard in ("I think the bus comes at five", "the", "aisty tell me a joke"):
         assistant3._on_heard({"success": True, "transcript": heard, "recognition_status": "TRANSCRIBED"})
     assert [t["title"] for t in timeline3.view()["tasks"]] == ["Joke"]
-    assert assistant3.ignored == {"not addressed to Misty": 1, "filler noise": 1}
+    assert assistant3.ignored == {"not addressed to Aisty": 1, "filler noise": 1}
     assistant3._on_heard({"success": True, "transcript": "that's all thanks", "recognition_status": "TRANSCRIBED"})
     assert not assistant3.is_awake() and said3[-1].startswith("Okay, I'll rest now")
-    # Asleep: commands without "Hello Misty" are ignored.
-    assert assistant3._on_heard({"success": True, "transcript": "misty tell me a story",
+    # Asleep: commands without "Hello Aisty" are ignored.
+    assert assistant3._on_heard({"success": True, "transcript": "aisty tell me a story",
                                  "recognition_status": "TRANSCRIBED"}) is False
     print("Awake session and false-command filters passed.")
 
@@ -313,7 +313,7 @@ def run_tests():
     pet = PetBehaviour(robot, sensors, motion=motion, say=assistant._say, sleep=lambda s: None)
     assistant.motion, assistant.pet = motion, pet
     assistant.reactions.yaw_provider = lambda: pet.head_yaw
-    sensors.speech = 90 + 20  # "Hello Misty" from 20 deg left: Misty looks there and keeps looking
+    sensors.speech = 90 + 20  # "Hello Aisty" from 20 deg left: Aisty looks there and keeps looking
     rec.queue = ["look at me"]
     started = []
     original_thread = _threading.Thread
@@ -331,7 +331,8 @@ def run_tests():
     try:
         result = assistant.handle_wake()
         assert robot.head["yaw"] == 20.0, robot.head  # greeting gesture kept the head on the caller
-        assert result["task"]["payload"] == {"type": "PET", "behaviour": "face_person"}
+        assert {k: v for k, v in result["task"]["payload"].items() if k != "trace_id"} == \
+            {"type": "PET", "behaviour": "face_person"}
         assistant.step()
         assert "_run_pet" in started and said[-1] == "I'm looking at you."
         # "shake my hand" -> handshake, arm forward then down.
@@ -341,16 +342,16 @@ def run_tests():
         assistant.step()  # "look at me" finishes
         assistant.step()  # handshake starts
         assert robot.arms == {"left": 90.0, "right": 90.0} and any("Nice to meet you" in t for t in said)
-        # Charging: Misty explains instead of driving.
+        # Charging: Aisty explains instead of driving.
         mono[0] += 30
         assistant.step()
         motion.charging_provider = lambda: True
         rec.queue = ["come here"]
         assistant.handle_wake()
         assistant.step()
-        assert said[-1] == "Sorry, I can't do that right now: Misty is on its charger.", said[-1]
+        assert said[-1] == "Sorry, I can't do that right now: Aisty is on its charger.", said[-1]
         motion.charging_provider = lambda: False
-        # "stay" while following -> Misty stops and says so.
+        # "stay" while following -> Aisty stops and says so.
         pet.mode = "FOLLOW"
         rec.queue = ["stay"]
         assistant.handle_wake()
@@ -359,7 +360,7 @@ def run_tests():
         _module.threading.Thread = original_thread
     print("Pet behaviour in the assistant passed.")
 
-    # Patrol gate (2026-12-08 fix: patrol mode was on but Misty never roamed).
+    # Patrol gate (2026-12-08 fix: patrol mode was on but Aisty never roamed).
     assistant, robot, rec, companion, timeline, notes, said, clock, mono = build()
     sensors = SimulatedSensors()
     motion = MotionController(robot, enabled=True, sleep=lambda s: None)
@@ -373,7 +374,7 @@ def run_tests():
     assistant._threads = [Alive()]
     assistant.state = "IDLE"  # resting after start()
     assistant.awake_until = 0
-    assistant._battery_cache = None  # Misty didn't answer the battery question: still roam
+    assistant._battery_cache = None  # Aisty didn't answer the battery question: still roam
     assert assistant.patrol_allowed() is True
     assistant._battery_cache = {"charge_percent": None, "is_charging": False}
     assert assistant.patrol_allowed() is True
@@ -381,25 +382,25 @@ def run_tests():
     assert assistant.patrol_allowed() is False  # known low battery
     assistant._battery_cache = {"charge_percent": 80, "is_charging": True}
     assert assistant.patrol_allowed() is False  # on the charger
-    assert assistant.patrol_waiting_for() == "Misty is on its charger"
+    assert assistant.patrol_waiting_for() == "Aisty is on its charger"
     # Awake (blue) only holds patrol back for 45 s after the last conversation.
     assistant._battery_cache = None
     assistant._wake_up()
-    assert assistant.patrol_waiting_for().startswith("Misty just talked"), assistant.patrol_waiting_for()
+    assert assistant.patrol_waiting_for().startswith("Aisty just talked"), assistant.patrol_waiting_for()
     mono[0] += 46
     assert assistant.is_awake() and assistant.patrol_allowed() is True
     assistant.awake_until = 0
     assistant._battery_cache = {"charge_percent": 80, "is_charging": True}
     pet_status = assistant.pet
     pet_status.start_patrol(lambda: False, interval=60, waiting_for=assistant.patrol_waiting_for)
-    assert pet_status.get_status()["patrol_waiting_for"] == "Misty is on its charger"
+    assert pet_status.get_status()["patrol_waiting_for"] == "Aisty is on its charger"
     pet_status.stop_patrol()
-    # Battery pushed by Misty's sensor feed is used first, without asking Misty's web server.
+    # Battery pushed by Aisty's sensor feed is used first, without asking Aisty's web server.
     import time as _time
     sensors.battery = {"charge_percent": 55, "is_charging": False, "time": _time.monotonic()}
     robot.battery = {"charge_percent": 99, "is_charging": False}
     assert assistant._battery() == {"charge_percent": 55, "is_charging": False}
-    sensors.battery["time"] -= 600  # stale feed reading -> ask Misty
+    sensors.battery["time"] -= 600  # stale feed reading -> ask Aisty
     assert assistant._battery()["charge_percent"] == 99
     # A failed battery read is retried after 30 s, not 5 minutes.
     robot.get_battery = lambda: None
@@ -423,7 +424,7 @@ def run_tests():
     assert motion.enabled is True and "patrol mode is on" in said[-1], said[-1]
     assert pet._phase == "ROAM" and assistant._last_activity < 0  # wanders straight away
     assistant._threads = [Alive()]
-    assert assistant.patrol_allowed() is True  # even though Misty is still awake
+    assert assistant.patrol_allowed() is True  # even though Aisty is still awake
     rec.queue = ["stop patrol"]
     assistant.handle_wake()
     assert motion.enabled is False and "patrol mode is off" in said[-1]
@@ -509,7 +510,7 @@ def run_tests():
         assert said[-1] == "Why did the robot cross the road?"
         assert robot.head == head_before  # the joke's gesture left the head to the following
         assistant._threads, assistant._last_activity = [Alive()], -1e9
-        assert assistant.patrol_waiting_for() == "Misty is doing a task that needs its wheels", assistant.patrol_waiting_for()
+        assert assistant.patrol_waiting_for() == "Aisty is doing a task that needs its wheels", assistant.patrol_waiting_for()
         mono[0] += 30
         assistant.step()  # the joke is over, following goes on
         assert [t["title"] for t in timeline.running()] == ["Follow me"]

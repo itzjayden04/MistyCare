@@ -1,6 +1,6 @@
 
 """
-MistyCare - Database Session Management Test
+AIstyCARE - Database Session Management Test
 
 Tests:
 1. Transactional session creation
@@ -22,7 +22,7 @@ from database import (
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.SessionTest")
+logger = setup_logger("AIstyCARE.SessionTest")
 
 
 # ==========================================

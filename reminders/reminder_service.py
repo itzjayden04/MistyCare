@@ -19,7 +19,7 @@ class ReminderService:
     def __init__(self, repository=None, speech_output=None, max_attempts=3, retry_delay_seconds=60,
                  notification_service=None, escalation_enabled=True,
                  escalation_repeat_minutes=10, max_escalations=2):
-        self.logger = setup_logger("MistyCare.ReminderService")
+        self.logger = setup_logger("AIstyCARE.ReminderService")
         self.repository = repository or ReminderRepository()
         self.speech_output = speech_output
         self.notification_service = notification_service
@@ -350,7 +350,7 @@ class ReminderService:
                 "user_reported_taken_rate": round(totals["TAKEN"] / (reported + totals["MISSED"]), 3)
                 if reported + totals["MISSED"] else None,
                 "reminders": sorted(per_reminder.values(), key=lambda item: item["reminder_id"]),
-                "note": "Based only on user-reported acknowledgements; MistyCare does not verify medication intake.",
+                "note": "Based only on user-reported acknowledgements; AIstyCARE does not verify medication intake.",
             }
         except Exception as exc:
             handle_error("ReminderService", exc)

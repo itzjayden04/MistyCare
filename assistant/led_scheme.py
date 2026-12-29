@@ -1,4 +1,4 @@
-"""Misty's chest LED: the robot's own meanings, and MistyCare's colours that avoid them.
+"""Aisty's chest LED: the robot's own meanings, and AIstyCARE's colours that avoid them.
 
 Misty II's firmware already uses (owner's list, 2026-12-07):
   blue pulsing   - recording audio / listening for its own wake word
@@ -8,20 +8,20 @@ Misty II's firmware already uses (owner's list, 2026-12-07):
   red x3 blinks  - face training failed
   white blinking - system software update
 
-MistyCare keeps those meanings where they match (blue = listening) and picks
+AIstyCARE keeps those meanings where they match (blue = listening) and picks
 bright, daytime-visible colours for everything else. No dim white is used.
-Misty switches its own blue light on whenever it records, so MistyCare puts
+Aisty switches its own blue light on whenever it records, so AIstyCARE puts
 its colour back right after each recording starts. During face training
-MistyCare leaves the LED alone so Misty's training colours show.
+AIstyCARE leaves the LED alone so Aisty's training colours show.
 """
 
 # state: (rgb, second rgb or None, pattern, period_ms, meaning)
 # pattern: SOLID, BREATHE (slow fade between colours) or BLINK.
 SCHEME = {
-    "IDLE": ((120, 0, 255), (30, 0, 70), "BREATHE", 3000, "Resting: say \"Hello Misty\" to wake it (purple, slow breathe)"),
-    "LISTENING": ((0, 80, 255), (0, 10, 60), "BREATHE", 900, "Awake: takes commands without \"Hello Misty\", also while doing tasks; rests after 10 quiet minutes (blue pulse)"),
-    "THINKING": ((0, 220, 220), None, "SOLID", 0, "Thinking, only while resting, e.g. a scheduled task (cyan); while awake Misty stays blue"),
-    "WORKING": ((0, 200, 60), None, "SOLID", 0, "Doing a scheduled task while resting (green); while awake Misty stays blue"),
+    "IDLE": ((120, 0, 255), (30, 0, 70), "BREATHE", 3000, "Resting: say \"Hello Aisty\" to wake it (purple, slow breathe)"),
+    "LISTENING": ((0, 80, 255), (0, 10, 60), "BREATHE", 900, "Awake: takes commands without \"Hello Aisty\", also while doing tasks; rests after 10 quiet minutes (blue pulse)"),
+    "THINKING": ((0, 220, 220), None, "SOLID", 0, "Thinking, only while resting, e.g. a scheduled task (cyan); while awake Aisty stays blue"),
+    "WORKING": ((0, 200, 60), None, "SOLID", 0, "Doing a scheduled task while resting (green); while awake Aisty stays blue"),
     "REMINDER": ((255, 0, 160), (60, 0, 40), "BREATHE", 1200, "Reminder or health task (magenta pulse)"),
     "PAUSED": ((255, 0, 160), None, "SOLID", 0, "Task paused for something more important (magenta)"),
     "LOW_BATTERY": ((255, 200, 0), (60, 45, 0), "BREATHE", 1500, "Battery low, please charge (yellow pulse)"),
@@ -31,7 +31,7 @@ SCHEME = {
 }
 
 NATIVE = [
-    ("Blue", "Pulsing", "Recording audio or listening for Misty's own wake word"),
+    ("Blue", "Pulsing", "Recording audio or listening for Aisty's own wake word"),
     ("Orange", "Pulsing", "Powered on and charging"),
     ("Orange", "Solid", "Fully charged while on the charger"),
     ("Green", "Solid", "Face detection complete during face training"),

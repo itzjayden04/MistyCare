@@ -1,13 +1,13 @@
 
 """
-MistyCare - Manual Health Check Test
+AIstyCARE - Manual Health Check Test
 """
 
 from monitoring.health_check import report_health
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.HealthTest")
+logger = setup_logger("AIstyCARE.HealthTest")
 
 
 # ==========================================

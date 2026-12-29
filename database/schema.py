@@ -1,6 +1,6 @@
 
 """
-MistyCare - Persistent Memory Database Schema
+AIstyCARE - Persistent Memory Database Schema
 
 Defines foundational database entities:
 
@@ -366,13 +366,50 @@ class FamiliarPerson(ModelBase):
 
 
 class AssistantTaskRecord(ModelBase):
-    """One block on Misty's task timeline, stored as JSON so the plan survives restarts."""
+    """One block on Aisty's task timeline, stored as JSON so the plan survives restarts."""
 
     __tablename__ = "mistycare_assistant_tasks"
 
     task_id = Column(Integer, nullable=False, unique=True)
     status = Column(String(20), nullable=False)
     task_json = Column(Text, nullable=False)
+
+
+class CareEntry(ModelBase):
+    """One self-reported homecare record: water, meal, mood, sleep, pain, a reading, exercise or a game."""
+
+    __tablename__ = "mistycare_care_entries"
+
+    kind = Column(String(20), nullable=False)
+    value = Column(Float, nullable=True)
+    value2 = Column(Float, nullable=True)  # second number of a blood pressure reading
+    text = Column(String(300), nullable=True)
+    source = Column(String(20), nullable=False, default="DASHBOARD")
+    occurred_at = Column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (Index("idx_mistycare_care_kind_time", "kind", "occurred_at"),)
+
+
+class CareNote(ModelBase):
+    """Shopping and to-do items, and messages between the person and their family."""
+
+    __tablename__ = "mistycare_care_notes"
+
+    kind = Column(String(20), nullable=False)
+    text = Column(String(500), nullable=False)
+    status = Column(String(12), nullable=False, default="OPEN")
+    sender = Column(String(60), nullable=True)
+
+    __table_args__ = (Index("idx_mistycare_care_note_kind", "kind", "status"),)
+
+
+class CareSetting(ModelBase):
+    """Homecare settings and the emergency information card, stored as JSON by name."""
+
+    __tablename__ = "mistycare_care_settings"
+
+    name = Column(String(40), nullable=False, unique=True)
+    value_json = Column(Text, nullable=False)
 
 
 class DiagnosticEvent(ModelBase):

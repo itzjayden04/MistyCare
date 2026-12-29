@@ -1,6 +1,6 @@
 
 """
-MistyCare Database Package
+AIstyCARE Database Package
 """
 
 from database.database import (

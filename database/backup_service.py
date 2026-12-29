@@ -23,7 +23,7 @@ class DatabaseBackupService:
     MAX_LIST_SIZE = 100
 
     def __init__(self, database_path=None, backup_directory=None, maintenance_repository=None):
-        self.logger = setup_logger("MistyCare.DatabaseBackup")
+        self.logger = setup_logger("AIstyCARE.DatabaseBackup")
         self.database_path = Path(database_path or Config.DATABASE_PATH)
         self.project_root = Path(Config.BASE_DIR).resolve()
         self.backup_directory = Path(

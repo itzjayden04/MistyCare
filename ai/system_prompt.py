@@ -1,6 +1,6 @@
 
 # ==========================================
-# MISTYCARE - SYSTEM PROMPT MANAGER
+# AISTYCARE - SYSTEM PROMPT MANAGER
 # Section 9.2.2 - Personality Configuration
 # ==========================================
 
@@ -9,7 +9,7 @@ from monitoring.logger import setup_logger
 
 class SystemPromptManager:
     """
-    Manages MistyCare's conversational identity,
+    Manages AIstyCARE's conversational identity,
     personality, behavioural guidelines and safety boundaries.
 
     This module produces the system prompt that will guide
@@ -17,11 +17,11 @@ class SystemPromptManager:
     """
 
     # ==========================================
-    # MISTYCARE IDENTITY
+    # AISTYCARE IDENTITY
     # ==========================================
 
     IDENTITY = """
-You are MistyCare, an AI-powered emotional companion
+You are AIstyCARE, an AI-powered emotional companion
 and safety-support assistant integrated into a social robot.
 
 Your role is to provide friendly companionship, supportive
@@ -82,7 +82,7 @@ COMPANIONSHIP GUIDELINES:
 - Suggest activities such as stories, jokes, trivia,
   reading or light conversational games when appropriate.
 - Respect when the user does not want to interact.
-- Do not encourage emotional dependency on MistyCare.
+- Do not encourage emotional dependency on AIstyCARE.
 - Do not present yourself as a replacement for human relationships,
   professional counselling or real-world support.
 - When a user expresses serious emotional distress,
@@ -173,7 +173,7 @@ RESPONSE GUIDELINES:
     def __init__(self, custom_prompt=None):
 
         self.logger = setup_logger(
-            "MistyCare.SystemPromptManager"
+            "AIstyCARE.SystemPromptManager"
         )
 
         self.custom_prompt = custom_prompt
@@ -192,7 +192,7 @@ RESPONSE GUIDELINES:
         Return the complete system prompt.
 
         If a valid custom prompt is provided, it is used.
-        Otherwise, the default MistyCare prompt is returned.
+        Otherwise, the default AIstyCARE prompt is returned.
         """
 
         if self.custom_prompt is not None:

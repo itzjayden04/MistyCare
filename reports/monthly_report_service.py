@@ -1,4 +1,4 @@
-"""Privacy-conscious monthly reports from aggregate MistyCare records."""
+"""Privacy-conscious monthly reports from aggregate AIstyCARE records."""
 
 import csv
 import io
@@ -17,7 +17,7 @@ class MonthlyReportService:
     """Generate stored monthly count summaries without conversation contents."""
 
     def __init__(self, repository=None, ai_client=None):
-        self.logger = setup_logger("MistyCare.MonthlyReportService")
+        self.logger = setup_logger("AIstyCARE.MonthlyReportService")
         self.repository = repository or ReportRepository()
         self.ai_client = ai_client
 
@@ -63,7 +63,7 @@ class MonthlyReportService:
                         "Recorded interactions are activity counts and do not measure wellness or diagnose a condition.",
                         "Safety observations are not confirmed emergencies unless explicitly reviewed; report totals do not establish that a threat occurred.",
                         "Hourly activity bins and the weekday heatmap count recorded events and do not establish occupancy or physical presence.",
-                        "Medication figures are user-reported acknowledgements; MistyCare does not verify intake.",
+                        "Medication figures are user-reported acknowledgements; AIstyCARE does not verify intake.",
                         "Uptime includes only recorded running intervals; interrupted intervals have unknown end times.",
                         "Maintenance history includes database backup attempts only; other maintenance actions are not tracked.",
                     ],
@@ -309,11 +309,11 @@ class MonthlyReportService:
             leftMargin=0.65 * inch,
             topMargin=0.65 * inch,
             bottomMargin=0.65 * inch,
-            title="MistyCare Monthly Report",
-            author="MistyCare",
+            title="AIstyCARE Monthly Report",
+            author="AIstyCARE",
         )
         styles = getSampleStyleSheet()
-        story = [Paragraph("MistyCare Monthly Report", styles["Title"]), Spacer(1, 8)]
+        story = [Paragraph("AIstyCARE Monthly Report", styles["Title"]), Spacer(1, 8)]
 
         def safe(value):
             # Built-in PDF fonts are limited to Latin-1; replace other glyphs.

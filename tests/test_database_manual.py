@@ -1,6 +1,6 @@
 
 """
-MistyCare - Database Infrastructure Test
+AIstyCARE - Database Infrastructure Test
 
 Tests:
 1. Database initialization
@@ -15,7 +15,7 @@ from database import DatabaseManager
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.DatabaseTest")
+logger = setup_logger("AIstyCARE.DatabaseTest")
 
 
 # ==========================================

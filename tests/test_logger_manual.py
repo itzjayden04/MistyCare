@@ -1,13 +1,13 @@
 
 """
-MistyCare - Manual Logger Test
+AIstyCARE - Manual Logger Test
 """
 
 from monitoring.logger import setup_logger
 
 
 # Create a test logger
-test_logger = setup_logger("MistyCare.Test")
+test_logger = setup_logger("AIstyCARE.Test")
 
 
 # Test different logging levels

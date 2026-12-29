@@ -1,12 +1,12 @@
 """
-MistyCare - Application Controller Test
+AIstyCARE - Application Controller Test
 """
 
 from main import MistyCareApplication
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.ApplicationTest")
+logger = setup_logger("AIstyCARE.ApplicationTest")
 
 
 # ==========================================

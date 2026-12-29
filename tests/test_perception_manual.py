@@ -12,7 +12,7 @@ from robot.simulation import MistySimulation
 def run_tests():
     print("TEST: PERCEPTION AND OBJECT RECOGNITION")
 
-    # 1. Misty's on-board object detector arrives on the sensor feed.
+    # 1. Aisty's on-board object detector arrives on the sensor feed.
     now = [100.0]
     feed = MistySensorFeed("ws://misty/pubsub", clock=lambda: now[0])
     feed.handle(json.dumps({"eventName": "MCobject", "message": {
@@ -26,7 +26,7 @@ def run_tests():
     assert feed.recent_objects() == {} and feed.recent_person() is None  # forgotten after 30 s
     print("Object events passed.")
 
-    # 2. Detectors are switched on at every (re)connect, so they stay on after Misty restarts.
+    # 2. Detectors are switched on at every (re)connect, so they stay on after Aisty restarts.
     class Robot(MistySimulation):
         def __init__(self):
             super().__init__()
@@ -97,7 +97,7 @@ def run_tests():
     result = pet.find_person(max_turns=2)
     assert result == {"success": False, "reason": "nobody found"} and "couldn't see anyone" in said[-1]
     motion.charging_provider = lambda: True
-    assert pet.find_person()["reason"] == "Misty is on its charger"
+    assert pet.find_person()["reason"] == "Aisty is on its charger"
     motion.charging_provider = None
     print("Find someone passed.")
 
@@ -131,21 +131,21 @@ def run_tests():
     assert perception.step() == ["greet"] and spoken == ["Hi Alice!"] and robot.faces[-1] == "HAPPY"
     t[0] += 60
     assert perception.step() == []  # not again for 30 minutes
-    # A stranger appears while Misty wanders: it stops and looks.
+    # A stranger appears while Aisty wanders: it stops and looks.
     sensors.face = None
     perception.step()
     t[0] += 40
     pet.mode = "PATROL"
     sensors.objects = {"person": {"confidence": 0.8, "bearing": 10.0}}
     assert perception.step() == ["look_at_person"] and pet.mode == "IDLE" and pet._phase == "REST"
-    # A cat: hello once, and never while Misty is busy talking.
+    # A cat: hello once, and never while Aisty is busy talking.
     sensors.objects = {"cat": {"confidence": 0.8}}
     busy[0] = True
     assert perception.step() == []
     busy[0] = False
     assert perception.step() == ["animal"] and spoken[-1] == "Oh, hello little cat!"
     assert perception.step() == []
-    # Misty's safety system stopped the wheels while moving: says so once.
+    # Aisty's safety system stopped the wheels while moving: says so once.
     sensors.objects = None
     sensors.hazard = {"drive_stopped": True, "distance": ["TOF_Center"], "bump": [], "time": t[0]}
     pet.mode = "PATROL"

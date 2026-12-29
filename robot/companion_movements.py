@@ -27,7 +27,7 @@ class CompanionMovementService:
     MAX_DURATION_SECONDS = 5.0
 
     def __init__(self, robot, mode="SIMULATION"):
-        self.logger = setup_logger("MistyCare.CompanionMovements")
+        self.logger = setup_logger("AIstyCARE.CompanionMovements")
         self.robot = robot
         self.mode = str(mode).upper()
         self._lock = Lock()

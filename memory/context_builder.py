@@ -1,6 +1,6 @@
 
 """
-MistyCare - Memory Context Builder
+AIstyCARE - Memory Context Builder
 
 Converts retrieved memories into a structured
 context block for future AI integration.

@@ -1,6 +1,6 @@
 
 """
-MistyCare - Startup Failure Handling Test
+AIstyCARE - Startup Failure Handling Test
 
 Tests how the application handles:
 1. Robot simulation connection failure
@@ -15,7 +15,7 @@ from main import MistyCareApplication
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.FailureTest")
+logger = setup_logger("AIstyCARE.FailureTest")
 
 
 # ==========================================

@@ -1,6 +1,6 @@
 
 """
-MistyCare - DeepSeek AI Client
+AIstyCARE - DeepSeek AI Client
 
 Provides a dedicated client for communicating
 with the DeepSeek API.
@@ -54,6 +54,10 @@ class DeepSeekClient:
         self.model = (
             Config.DEEPSEEK_MODEL
         )
+
+        # Step-by-step thinking (owner request 2026-12-30). None = the provider's
+        # default (DeepSeek thinks unless told not to); False = quicker answers.
+        self.thinking = None
 
 
     # ======================================
@@ -230,6 +234,9 @@ class DeepSeekClient:
 
             }
 
+            if self.thinking is not None:
+                payload["thinking"] = {"type": "enabled" if self.thinking else "disabled"}
+
 
             url = (
 
@@ -377,6 +384,9 @@ class DeepSeekClient:
                     response_text
                 ),
                 "finish_reason": choices[0].get("finish_reason"),
+                # The model's own reasoning text: shown live, never stored or spoken.
+                "reasoning": message.get("reasoning_content") if isinstance(
+                    message.get("reasoning_content"), str) else None,
                 "usage": response_data.get("usage")
 
             }

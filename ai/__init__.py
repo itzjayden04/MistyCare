@@ -1,6 +1,6 @@
 
 # ==========================================
-# MISTYCARE - AI PACKAGE
+# AISTYCARE - AI PACKAGE
 # ==========================================
 
 from ai.deepseek_client import DeepSeekClient

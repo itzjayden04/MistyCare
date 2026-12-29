@@ -1,25 +1,25 @@
 # ==========================================
-# MISTYCARE - PET-LIKE AUTONOMOUS BEHAVIOUR
+# AISTYCARE - PET-LIKE AUTONOMOUS BEHAVIOUR
 # Owner request 2026-12-08
 # ==========================================
 
-"""Misty behaves like a pet instead of a command-only robot.
+"""Aisty behaves like a pet instead of a command-only robot.
 
 Behaviours (all safety-gated, all optional):
-- turn_to_voice: when someone says "Hello Misty", Misty turns its head, and
+- turn_to_voice: when someone says "Hello Aisty", Aisty turns its head, and
   its body if needed, towards where the voice came from.
-- look_at_person: while awake, Misty keeps its head pointed at the face it sees.
+- look_at_person: while awake, Aisty keeps its head pointed at the face it sees.
 - approach: "come here" - turn towards the person and roll closer in short
   steps, stopping about 0.75 m away or at any obstacle.
 - follow: "follow me" - keep facing the person and keep about 0.75 m away until
   told to stop or the person is lost for 20 s.
 - handshake: "shake my hand" - face the person and hold out the right arm.
 - find_person (2026-12-09): "find someone" - look around with the head, then
-  turn in 45 degree steps, until a face or a person (Misty's on-board object
+  turn in 45 degree steps, until a face or a person (Aisty's on-board object
   detector) is seen; then go over to them.
 - idle life: while awake and idle, small random glances and head tilts, and a
   look towards new voices.
-- patrol mode (2026-12-08): while resting and idle, Misty wanders in curves for
+- patrol mode (2026-12-08): while resting and idle, Aisty wanders in curves for
   20-40 s, then pauses 30-90 s; it curves towards open space, turns away from
   obstacles and drop-offs, and stops the moment someone calls it.
 
@@ -38,11 +38,11 @@ import time
 from monitoring.error_handler import handle_error
 from monitoring.logger import setup_logger
 
-logger = setup_logger("MistyCare.Pet")
+logger = setup_logger("AIstyCARE.Pet")
 
-# Turning in place doesn't move Misty forward, so only something practically touching
-# the front blocks it (owner 2026-12-09: with 0.25 m Misty refused every turn next to
-# furniture and its tracks never moved). Misty's bumpers and hazard stop still apply.
+# Turning in place doesn't move Aisty forward, so only something practically touching
+# the front blocks it (owner 2026-12-09: with 0.25 m Aisty refused every turn next to
+# furniture and its tracks never moved). Aisty's bumpers and hazard stop still apply.
 TURN_CLEARANCE_M = 0.05
 BACK_UP_CLEARANCE_M = 0.25  # room needed behind to reverse a little
 FOLLOW_DISTANCE_M = 0.75  # open space reads 0.8-0.9 m on the real robot
@@ -51,7 +51,7 @@ MIN_ROAM_M = 0.5     # patrol: closer than this -> stop and turn away
 CRUISE_M = 1.0       # patrol: closer than this -> curve towards the open side
 HEAD_YAW_LIMIT = 60
 HEAD_ONLY_DEG = 25   # voices closer to straight ahead than this: just turn the head
-# Misty reports where voices come from as 0-360 degrees (peak of its polar
+# Aisty reports where voices come from as 0-360 degrees (peak of its polar
 # voice map). Which angle is "straight ahead" must be confirmed on the owner's
 # robot (python -m tests.hardware_misty_manual doa);
 # the convention below can be changed in .env (DOA_FRONT_DEGREES, DOA_LEFT_IS_POSITIVE).
@@ -101,7 +101,7 @@ class PetBehaviour:
     # ------------------------------------------------------------------
 
     def _unsafe(self, requested=True):
-        """Why Misty may not drive now, or None. Self-chosen driving also needs patrol mode."""
+        """Why Aisty may not drive now, or None. Self-chosen driving also needs patrol mode."""
         alert = getattr(self.motion, "alert_provider", None) if self.motion else None
         for provider in (self.safety_provider, alert):
             try:
@@ -114,7 +114,7 @@ class PetBehaviour:
         charging = getattr(self.motion, "charging_provider", None) if self.motion else None
         try:
             if charging and charging():
-                return "Misty is on its charger"
+                return "Aisty is on its charger"
         except Exception:
             return "unknown"
         return None
@@ -215,7 +215,7 @@ class PetBehaviour:
         return self.robot.move_head(pitch, roll, self.head_yaw)
 
     def look_at_person(self):
-        """One tracking step: keep the head on the face Misty sees."""
+        """One tracking step: keep the head on the face Aisty sees."""
         face = self.sensors.recent_face() if self.sensors else None
         if face is None:
             return False
@@ -223,7 +223,7 @@ class PetBehaviour:
         if abs(bearing) < 3 and abs(face["elevation"]) < 3:
             return True  # already centred; don't send a head command
         self.head_yaw = max(-HEAD_YAW_LIMIT, min(HEAD_YAW_LIMIT, self.head_yaw + 0.6 * bearing))
-        # Misty's head pitch is negative when looking up; elevation is positive above centre.
+        # Aisty's head pitch is negative when looking up; elevation is positive above centre.
         self.head_pitch = max(-25, min(20, self.head_pitch - 0.5 * face["elevation"]))
         self.robot.move_head(self.head_pitch, 0, self.head_yaw)
         return True
@@ -272,7 +272,7 @@ class PetBehaviour:
             self.mode = "IDLE"
 
     def _person_angle(self):
-        """Relative angle (+ = left) of a person Misty sees: a face first, else a detected person."""
+        """Relative angle (+ = left) of a person Aisty sees: a face first, else a detected person."""
         face = self.sensors.recent_face() if self.sensors else None
         if face is not None:
             return self.head_yaw + face["bearing"] * self.face_sign
@@ -414,7 +414,7 @@ class PetBehaviour:
     def start_patrol(self, gate, interval=0.4, waiting_for=None):
         """Background loop; ``gate()`` says whether roaming is allowed right now.
 
-        ``waiting_for()`` (optional) explains on the dashboard why Misty isn't roaming.
+        ``waiting_for()`` (optional) explains on the dashboard why Aisty isn't roaming.
         """
         self._waiting_for = waiting_for
         if self._patrol_thread is not None and self._patrol_thread.is_alive():
@@ -447,7 +447,7 @@ class PetBehaviour:
         self.pause_patrol()
 
     def _patrol_waiting(self):
-        """Why patrol isn't moving Misty right now, or None while it roams."""
+        """Why patrol isn't moving Aisty right now, or None while it roams."""
         if not self.enabled:
             return "pet behaviour is off"
         provider = getattr(self, "_waiting_for", None)
@@ -458,7 +458,7 @@ class PetBehaviour:
         if reason:
             return reason
         if self.sensors is not None and self.sensors.clearance("front") is None:
-            return "no distance readings from Misty yet"
+            return "no distance readings from Aisty yet"
         if self._phase == "REST" and self._mono() < self._phase_until:
             return f"resting between wanders ({round(self._phase_until - self._mono())} s)"
         return None
@@ -478,7 +478,7 @@ class PetBehaviour:
         self._note("patrol: starting a wander now")
 
     def pause_patrol(self):
-        """Stop roaming at once (someone called Misty, or a behaviour starts)."""
+        """Stop roaming at once (someone called Aisty, or a behaviour starts)."""
         with self._drive_lock:
             if self.mode == "PATROL":
                 self.robot.stop()
@@ -486,7 +486,7 @@ class PetBehaviour:
             self._phase, self._phase_until = "REST", self._mono() + self._rng.uniform(20, 40)
 
     def patrol_step(self):
-        """One roaming decision. Returns what Misty did (for the log and tests)."""
+        """One roaming decision. Returns what Aisty did (for the log and tests)."""
         now = self._mono()
         if self._phase == "REST":
             if now < self._phase_until:
@@ -529,13 +529,13 @@ class PetBehaviour:
         return "cruise"
 
     # ------------------------------------------------------------------
-    # Drive pad (dashboard), like the one on Misty's own web page
+    # Drive pad (dashboard), like the one on Aisty's own web page
     # ------------------------------------------------------------------
 
     MANUAL_CLEARANCE_M = 0.35
 
     def manual_drive(self, linear, angular):
-        """One press of the drive pad (re-sent while held; Misty stops by itself after 1.5 s).
+        """One press of the drive pad (re-sent while held; Aisty stops by itself after 1.5 s).
 
         linear/angular are directions -1..1 (both = a curve) times the speed setting.
         The same sensor checks apply as for everything else; (0, 0) stops."""
@@ -579,7 +579,7 @@ class PetBehaviour:
     }
 
     def on_touch(self, position):
-        """Head pat or chin scratch: Misty leans into it like a pet."""
+        """Head pat or chin scratch: Aisty leans into it like a pet."""
         if not self.enabled:
             return None
         now = self._mono()
@@ -627,10 +627,10 @@ class PetBehaviour:
             return self.escape(blocked="front" if front else "back", requested=True) != "stuck"
 
     def free_directions(self, blocked=None):
-        """How much room Misty has each way (metres; None = no reading).
+        """How much room Aisty has each way (metres; None = no reading).
 
         front/back from the range + edge sensors; left/right from the angled
-        front-corner sensors, which see where a turn would point Misty."""
+        front-corner sensors, which see where a turn would point Aisty."""
         ranges = self.sensors.ranges() if self.sensors is not None and hasattr(self.sensors, "ranges") else {}
         room = {"front": self.sensors.clearance("front") if self.sensors else None,
                 "back": self.sensors.clearance("back") if self.sensors else None,
@@ -645,7 +645,7 @@ class PetBehaviour:
         Owner 2026-12-09: "if the back is blocked, choose front, left or right, not stop
         the whole thing". Order: drive on if the front is open; turn towards the open
         side; reverse a little if the back is open, then turn; only if nothing is free
-        does Misty stay put ("stuck")."""
+        does Aisty stay put ("stuck")."""
         room = self.free_directions(blocked)
         front, back = room["front"], room["back"]
         left, right = room["left"], room["right"]
@@ -743,10 +743,10 @@ class PetBehaviour:
         return result
 
     def start(self, detect_faces=True, detect_objects=True, rearm=None):
-        """Start the sensor feed and Misty's on-board detectors.
+        """Start the sensor feed and Aisty's on-board detectors.
 
         The detectors are switched on again every time the feed (re)connects,
-        so they stay on even after Misty restarts (owner: all sensors always on).
+        so they stay on even after Aisty restarts (owner: all sensors always on).
         ``rearm`` = extra things to switch back on (e.g. face recognition)."""
         if hasattr(self.sensors, "on_touch"):
             self.sensors.on_touch = self.on_touch

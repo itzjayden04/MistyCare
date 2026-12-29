@@ -1,4 +1,4 @@
-"""Authenticated, localhost-only FastAPI interface for MistyCare services."""
+"""Authenticated, localhost-only FastAPI interface for AIstyCARE services."""
 
 import threading
 import base64
@@ -13,10 +13,12 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.care_api import build_router
 from backend.security import SECURITY_HEADERS, ApiAuditLog, FailedAuthLimiter, TokenAuthorizer
 from config import Config
 from database.data_audit_repository import DataManagementAuditRepository
 from memory.data_management_service import PersonalDataManagementService
+from monitoring.activity import IN, activity
 from monitoring.diagnostics import diagnostic_events
 
 
@@ -284,7 +286,7 @@ def _component(request: Request, name: str):
     if runtime is None or not runtime.running:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="MistyCare runtime is not initialized.",
+            detail="AIstyCARE runtime is not initialized.",
         )
     component = runtime.services.get(name)
     if component is None:
@@ -334,7 +336,7 @@ def _service_result(result):
           or "no copycat game is active" in normalized or "no speech interaction is active" in normalized
           or "not awaiting" in normalized or "is not awaiting" in normalized or "only a simulated delivered" in normalized
           or "maximum simulated attempts" in normalized or "outside its configured window" in normalized
-          or "needs the real misty" in normalized or "already known" in normalized
+          or "needs the real aisty" in normalized or "already known" in normalized
           or "training is already active" in normalized):
         code = status.HTTP_409_CONFLICT
         detail = str(error)
@@ -457,7 +459,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     token = Config.BACKEND_API_TOKEN if api_token is None else api_token
     viewer = Config.BACKEND_VIEWER_TOKEN if viewer_token is None else viewer_token
     app = FastAPI(
-        title="MistyCare Local API",
+        title="AIstyCARE Local API",
         version="1.0.0",
         description="Local control API. Run on loopback and configure BACKEND_API_TOKEN.",
     )
@@ -516,6 +518,8 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
                                 detail="Administrator access is required.")
         return role
 
+    app.include_router(build_router(_component, _service_result, require_access_token, require_admin))
+
     @app.middleware("http")
     async def security_and_audit(request: Request, call_next):
         started = time.perf_counter()
@@ -524,10 +528,16 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
             response.headers.setdefault(header, value)
         if request.url.path.startswith("/api/"):
             route = request.scope.get("route")
+            path = getattr(route, "path", "UNMATCHED")
+            if request.method == "GET" and path == "/api/v1/live" and response.status_code == 200:
+                return response  # the live view asks again and again; it would fill the access log
+            if request.method != "GET":  # the route only, never the content
+                activity.record(IN, "dashboard", f"{request.method} {path.removeprefix('/api/v1/')}",
+                                f"answer {response.status_code}", ok=response.status_code < 400, every=0.5)
             app.state.api_audit.record(
                 getattr(request.state, "role", None),
                 request.method,
-                getattr(route, "path", "UNMATCHED"),
+                path,
                 response.status_code,
                 int((time.perf_counter() - started) * 1000),
             )
@@ -541,21 +551,21 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     def list_modules(request: Request):
         runtime_app = request.app.state.runtime
         if runtime_app is None or not runtime_app.running:
-            raise HTTPException(status_code=503, detail="MistyCare runtime is not initialized.")
+            raise HTTPException(status_code=503, detail="AIstyCARE runtime is not initialized.")
         return {"success": True, "mode": Config.ROBOT_MODE.upper(), "modules": runtime_app.get_module_states()}
 
     @app.post("/api/v1/system/modules/{module}", dependencies=[Depends(require_admin)])
     def control_module(module: str, payload: ModuleControlRequest, request: Request):
         runtime_app = request.app.state.runtime
         if runtime_app is None or not runtime_app.running:
-            raise HTTPException(status_code=503, detail="MistyCare runtime is not initialized.")
+            raise HTTPException(status_code=503, detail="AIstyCARE runtime is not initialized.")
         return _service_result(runtime_app.control_module(module, payload.action))
 
     @app.get("/api/v1/settings", dependencies=[Depends(require_access_token)])
     def get_all_settings(request: Request):
         runtime_app = request.app.state.runtime
         if runtime_app is None or not runtime_app.running:
-            raise HTTPException(status_code=503, detail="MistyCare runtime is not initialized.")
+            raise HTTPException(status_code=503, detail="AIstyCARE runtime is not initialized.")
         return {"success": True, "settings": runtime_app.get_settings_overview()}
 
     # ------------------------------------------------------------------
@@ -591,6 +601,9 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
         pet = services.get("pet")
         if pet is not None:
             pet.cancel()
+        assistant = services.get("assistant")
+        if assistant is not None:
+            assistant.stop_current()  # exercises, games and running tasks end too
         results["motion"] = robot.stop() is True
         speech = services.get("speech_output")
         if speech is not None:
@@ -617,7 +630,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     def get_ai_diagnostics(request: Request, limit: int = Query(default=20, ge=1, le=100)):
         runtime_app = request.app.state.runtime
         if runtime_app is None or not runtime_app.running:
-            raise HTTPException(status_code=503, detail="MistyCare runtime is not initialized.")
+            raise HTTPException(status_code=503, detail="AIstyCARE runtime is not initialized.")
         engine = runtime_app.conversation_engine
         voice = runtime_app.services.get("voice_pipeline")
         return {
@@ -731,18 +744,19 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
 
     @app.post("/api/v1/assistant/request", dependencies=[Depends(require_admin)])
     def assistant_typed_request(payload: TypedRequest, request: Request):
-        """Type a request instead of saying it after "Hello Misty"."""
-        return {"success": True, **_component(request, "assistant").handle_request(payload.text)}
+        """Type a request instead of saying it after "Hello Aisty"."""
+        activity.record(IN, "typed", "Typed request", payload.text)
+        return {"success": True, **_component(request, "assistant").handle_request(payload.text, source="typed")}
 
     @app.post("/api/v1/assistant/wake", dependencies=[Depends(require_admin)])
     def assistant_wake(request: Request):
-        """Act as if someone said "Hello Misty" (Misty asks and listens)."""
+        """Act as if someone said "Hello Aisty" (Aisty asks and listens)."""
         import threading as _threading
         assistant = _component(request, "assistant")
         if not callable(getattr(assistant.robot, "record_audio", None)):
-            raise HTTPException(status_code=409, detail="Listening needs the real Misty (ROBOT_MODE=REAL).")
+            raise HTTPException(status_code=409, detail="Listening needs the real Aisty (ROBOT_MODE=REAL).")
         _threading.Thread(target=assistant.handle_wake, daemon=True).start()
-        return {"success": True, "message": "Misty is asking what you need."}
+        return {"success": True, "message": "Aisty is asking what you need."}
 
     @app.get("/api/v1/robot/autonomy", dependencies=[Depends(require_access_token)])
     def get_autonomy(request: Request):
@@ -760,7 +774,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
     def set_vision(payload: AutonomyRequest, request: Request):
         """The camera stays on (owner 2026-12-09: all sensors always on); this only restarts it."""
         if not payload.enabled:
-            raise HTTPException(status_code=409, detail="Misty's sensors, camera included, are always on.")
+            raise HTTPException(status_code=409, detail="Aisty's sensors, camera included, are always on.")
         vision = _component(request, "vision")
         vision.enabled = True
         vision.start()
@@ -768,7 +782,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
 
     @app.get("/api/v1/perception", dependencies=[Depends(require_access_token)])
     def get_perception(request: Request):
-        """What Misty perceives right now (all sensors together) and what it noticed lately."""
+        """What Aisty perceives right now (all sensors together) and what it noticed lately."""
         return {"success": True, **_component(request, "perception").get_status()}
 
     @app.put("/api/v1/robot/speed", dependencies=[Depends(require_admin)])
@@ -856,7 +870,7 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "service": "MistyCare"}
+        return {"status": "ok", "service": "AIstyCARE"}
 
     @app.get("/dashboard", include_in_schema=False)
     def dashboard():
@@ -867,20 +881,11 @@ def create_app(runtime=None, api_token=None, viewer_token=None, auth_limiter=Non
             headers={"Cache-Control": "no-store"},
         )
 
-    @app.get("/dashboard/logo", include_in_schema=False)
-    def dashboard_logo():
-        """Serve the owner's Misty logo if one is placed in backend/static (misty-logo.png/.svg/.jpg)."""
-        static = Path(__file__).parent / "static"
-        for name in ("misty-logo.svg", "misty-logo.png", "misty-logo.jpg"):
-            if (static / name).is_file():
-                return FileResponse(static / name, headers={"Cache-Control": "no-store"})
-        raise HTTPException(status_code=404, detail="No logo file.")
-
     @app.get("/api/v1/status", dependencies=[Depends(require_access_token)])
     def get_status(request: Request):
         runtime_app = request.app.state.runtime
         if runtime_app is None or not runtime_app.running:
-            raise HTTPException(status_code=503, detail="MistyCare runtime is not initialized.")
+            raise HTTPException(status_code=503, detail="AIstyCARE runtime is not initialized.")
         result = runtime_app.get_system_status()
         components = {}
         if runtime_app.robot is not None:
@@ -1639,7 +1644,7 @@ def run_local():
     runtime = MistyCareApplication()
     if not runtime.initialize():
         runtime.shutdown()
-        raise RuntimeError("MistyCare runtime initialization failed.")
+        raise RuntimeError("AIstyCARE runtime initialization failed.")
     try:
         uvicorn.run(create_app(runtime), host="127.0.0.1", port=8000)
     finally:

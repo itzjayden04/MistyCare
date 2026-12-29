@@ -1,6 +1,6 @@
 
 """
-MistyCare - Memory Retrieval & Relevance Filtering
+AIstyCARE - Memory Retrieval & Relevance Filtering
 
 Provides lightweight keyword-based retrieval
 for stored persistent memories.

@@ -1,5 +1,5 @@
 """
-MistyCare - Robot Input Validation Test
+AIstyCARE - Robot Input Validation Test
 """
 
 import math
@@ -8,7 +8,7 @@ from robot.simulation import MistySimulation
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.InputValidationTest")
+logger = setup_logger("AIstyCARE.InputValidationTest")
 
 
 # ==========================================

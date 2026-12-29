@@ -1,5 +1,5 @@
 """
-MistyCare - Robot Interface
+AIstyCARE - Robot Interface
 
 Defines the standardized interface for robot operations.
 Both simulation and real robot implementations
@@ -16,7 +16,7 @@ from abc import ABC, abstractmethod
 class RobotInterface(ABC):
 
     """
-    Abstract interface for MistyCare robot operations.
+    Abstract interface for AIstyCARE robot operations.
 
     All robot implementations must provide
     the required methods defined here.

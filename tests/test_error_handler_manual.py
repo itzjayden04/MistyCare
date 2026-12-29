@@ -1,13 +1,13 @@
 
 """
-MistyCare - Manual Error Handler Test
+AIstyCARE - Manual Error Handler Test
 """
 
 from monitoring.error_handler import handle_error, MistyCareError
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.Test")
+logger = setup_logger("AIstyCARE.Test")
 
 
 # ==========================================
@@ -26,7 +26,7 @@ except Exception as error:
 # ==========================================
 
 try:
-    raise MistyCareError("This is a test MistyCare exception.")
+    raise MistyCareError("This is a test AIstyCARE exception.")
 
 except MistyCareError as error:
     handle_error("TestModule", error)

@@ -1,13 +1,13 @@
 
 """
-MistyCare - System Monitor Integration Test
+AIstyCARE - System Monitor Integration Test
 """
 
 from monitoring.system_monitor import SystemMonitor
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.SystemMonitorTest")
+logger = setup_logger("AIstyCARE.SystemMonitorTest")
 
 
 # ==========================================
@@ -36,7 +36,7 @@ monitor.register_module(
 monitor.register_module(
     "Robot",
     "WARNING",
-    "Misty is disconnected. Simulation mode is active."
+    "Aisty is disconnected. Simulation mode is active."
 )
 
 monitor.register_module(
@@ -63,7 +63,7 @@ system_status = monitor.get_system_status()
 # DISPLAY SYSTEM SUMMARY
 # ==========================================
 
-print("\n========== MISTYCARE SYSTEM STATUS ==========")
+print("\n========== AISTYCARE SYSTEM STATUS ==========")
 
 print("Overall Status:", system_status["overall_status"])
 print("Total Modules:", system_status["total_modules"])

@@ -1,6 +1,6 @@
 
 """
-MistyCare - Conversation Context Manager
+AIstyCARE - Conversation Context Manager
 
 Combines recent conversation history and relevant
 persistent memories into a unified context payload.

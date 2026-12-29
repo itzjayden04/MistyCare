@@ -1,6 +1,6 @@
 # Monthly report export
 
-Monthly reports can be exported as JSON or CSV with the base project dependencies. PDF generation uses optional ReportLab support and creates the document in memory; MistyCare does not write report files to the project automatically.
+Monthly reports can be exported as JSON or CSV with the base project dependencies. PDF generation uses optional ReportLab support and creates the document in memory; AIstyCARE does not write report files to the project automatically.
 
 Install the optional PDF dependency into the project environment:
 

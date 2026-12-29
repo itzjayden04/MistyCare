@@ -10,6 +10,8 @@ import threading
 from collections import deque
 from datetime import datetime, timezone
 
+from monitoring.activity import OUT, activity
+
 LEVELS = ("INFO", "SUCCESS", "WARNING", "CRITICAL")
 
 
@@ -23,7 +25,7 @@ class NotificationCenter:
         self.announcer = None  # set by the application: speaks notifications that carry `speak`
 
     def notify(self, title, level="INFO", category="SYSTEM", detail=None, speak=None, moment=None):
-        """Record a notification; when ``speak`` is given, Misty also says it aloud."""
+        """Record a notification; when ``speak`` is given, Aisty also says it aloud."""
         level = level if level in LEVELS else "INFO"
         item = {
             "id": next(self._ids),
@@ -37,6 +39,7 @@ class NotificationCenter:
         }
         with self._lock:
             self._items.append(item)
+        activity.record(OUT, "notification", item["title"], item["level"].lower())
         if speak and self.announcer is not None:
             self.announcer.announce(speak, moment=moment, priority=level == "CRITICAL")
         return item

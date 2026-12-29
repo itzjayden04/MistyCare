@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - SYSTEM SCENARIOS, PERFORMANCE & RELIABILITY TEST
+# AISTYCARE - SYSTEM SCENARIOS, PERFORMANCE & RELIABILITY TEST
 # Roadmap 13.2 - 13.6
 # ==========================================
 #

@@ -1,27 +1,27 @@
 # ==========================================
-# MISTYCARE - AUTONOMOUS MOVEMENT (DeepSeek-chosen, safety-gated)
+# AISTYCARE - AUTONOMOUS MOVEMENT (DeepSeek-chosen, safety-gated)
 # Owner request 2026-12-07
 # ==========================================
 
-"""Let Misty move on its own, choosing from a fixed menu of safe moves.
+"""Let Aisty move on its own, choosing from a fixed menu of safe moves.
 
-Patrol mode (owner request 2026-12-08) is the one switch for everything Misty
+Patrol mode (owner request 2026-12-08) is the one switch for everything Aisty
 does *by itself* with its wheels: DeepSeek-chosen moves, roaming the room,
 turning its body to a caller. Moves the user asks for (voice, dashboard) still
 run when patrol mode is off, with the same sensor checks.
 
 DeepSeek never sends raw motor commands. It may end a reply with one tag such
-as ``[action: nod]``; MistyCare looks the name up in ``ACTIONS`` and runs that
+as ``[action: nod]``; AIstyCARE looks the name up in ``ACTIONS`` and runs that
 pre-defined, bounded move only if every safety check passes:
 
 - Wheel moves are slow (the robot adapter caps speed at 20 % and every drive
   command stops on the robot after 1.5 s), short (each step <= 1.2 s) and few.
   ``speed`` (0.2-1.0, the dashboard slider) scales every move within that cap;
-  moves can combine forward and turning speeds, so Misty drives in curves.
-- Before driving forward or backward MistyCare reads Misty's time-of-flight
+  moves can combine forward and turning speeds, so Aisty drives in curves.
+- Before driving forward or backward AIstyCARE reads Aisty's time-of-flight
   distance sensor in that direction; no reading, or anything closer than
   ``MIN_CLEARANCE_M``, means no drive. Turning in place needs a front reading too.
-- Misty's own hazard system (bump and drop-off sensors) still stops it.
+- Aisty's own hazard system (bump and drop-off sensors) still stops it.
 - No wheel moves while charging or during a safety alert. Self-chosen wheel
   moves also need patrol mode on and at most one every ``WHEEL_COOLDOWN_S``.
 - Head and arm gestures never move the wheels and are always allowed.
@@ -33,7 +33,7 @@ import time
 
 from monitoring.logger import setup_logger
 
-logger = setup_logger("MistyCare.Motion")
+logger = setup_logger("AIstyCARE.Motion")
 
 MIN_CLEARANCE_M = 0.5
 WHEEL_COOLDOWN_S = 10
@@ -69,7 +69,7 @@ class MotionController:
     def __init__(self, robot, enabled=True, charging_provider=None, alert_provider=None,
                  sleep=None, monotonic=None, notifications=None, speed=DEFAULT_SPEED):
         self.robot = robot
-        self.enabled = bool(enabled)  # patrol mode: Misty may move by itself
+        self.enabled = bool(enabled)  # patrol mode: Aisty may move by itself
         self.speed = self._clamp_speed(speed)
         self.charging_provider = charging_provider
         self.alert_provider = alert_provider
@@ -131,7 +131,7 @@ class MotionController:
         if not self.enabled and not requested:
             return "autonomous movement is switched off"
         if self._safe(self.charging_provider):
-            return "Misty is on its charger"
+            return "Aisty is on its charger"
         if self._safe(self.alert_provider):
             return "a safety alert is active"
         if not requested and self._mono() - self._last_wheels < WHEEL_COOLDOWN_S:
@@ -155,7 +155,7 @@ class MotionController:
             return (f"I can't move that way safely. Something is about {round(distance * 100)} "
                     f"centimetres {where} me.")
         return {
-            "Misty is on its charger": "I'm on my charger, so I'll stay here.",
+            "Aisty is on its charger": "I'm on my charger, so I'll stay here.",
             "a safety alert is active": "I'll stay still during the safety alert.",
             "moved too recently": "Give me a few seconds before I move again.",
             "autonomous movement is switched off": "Patrol mode is off, so I won't move by myself.",

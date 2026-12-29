@@ -1,9 +1,9 @@
-"""Every kind of event Misty can act on, sorted into the owner's four importance tiers.
+"""Every kind of event Aisty can act on, sorted into the owner's four importance tiers.
 
 Tier 1 SAFETY      - protect people (and the robot) right now; always wins.
 Tier 2 HEALTH      - time-sensitive care and wellbeing.
 Tier 3 USER_REQUEST - things the user asked for.
-Tier 4 BACKGROUND  - Misty's own housekeeping; never interrupts anything.
+Tier 4 BACKGROUND  - Aisty's own housekeeping; never interrupts anything.
 
 Rule of thumb for a new kind: could someone get hurt if it waits? -> 1.
 Is it about the person's health or care schedule? -> 2. Did the user ask for
@@ -25,19 +25,22 @@ CATALOGUE = {
     "DISTRESS_SOUND": (1, "Scream, crash or glass breaking"),
     "DANGEROUS_ACTION": (1, "Possibly dangerous action seen"),
     "UNKNOWN_PERSON": (1, "Unrecognised person detected"),
-    "CHARGING": (1, "Battery low: Misty needs charging"),
+    "CHARGING": (1, "Battery low: Aisty needs charging"),
     "ROBOT_FAULT": (1, "Robot hardware or sensor problem"),
-    "OBSTACLE": (1, "Misty stopped for an obstacle or drop-off"),
+    "OBSTACLE": (1, "Aisty stopped for an obstacle or drop-off"),
     # ---- Tier 2: health ----
     "MEDICATION": (2, "Medication reminder"),
     "HEALTH_REMINDER": (2, "Health reminder: water, meals, exercise, appointments, rest"),
     "WELLBEING_CHECK": (2, "Gentle check-in after a low mood or 'not feeling well' cue"),
     # ---- Tier 3: user requests ----
-    "CONVERSATION": (3, "Chat with Misty"),
+    "CONVERSATION": (3, "Chat with Aisty"),
     "ACTIVITY": (3, "Joke, story or trivia"),
     "READING": (3, "Reading companion"),
     "ROUTINE": (3, "Dance or movement routine"),
-    "GAME": (3, "Copycat game"),
+    "GAME": (3, "Brain games and copycat"),
+    "EXERCISE": (3, "Guided stretch, arm exercise or breathing"),
+    "BRIEFING": (3, "Morning briefing or evening summary"),
+    "FAMILY_MESSAGE": (3, "Message from the family"),
     "REMINDER": (3, "Personal reminder (not health related)"),
     "INFO_REQUEST": (3, "Question about the plan, the time or the battery"),
     "CUSTOM": (3, "Anything else the user scheduled"),
@@ -65,7 +68,7 @@ DETECTION_KIND = {
     "NIGHT_MOVEMENT": "SAFETY",
 }
 
-# What Misty says when a detection needs attention. Always uncertain, never a diagnosis.
+# What Aisty says when a detection needs attention. Always uncertain, never a diagnosis.
 ALERT_SPEECH = {
     "SMOKE_ALARM": "I think I hear a smoke alarm. Please check that everyone is safe. If there is a fire, leave and call 994.",
     "FIRE_SMOKE": "I may be seeing smoke or fire. Please check right away. If there is a fire, leave and call 994.",

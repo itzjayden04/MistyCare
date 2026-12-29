@@ -39,7 +39,7 @@ class SafetyEventService:
     MAX_BATCH_SIZE = 500
 
     def __init__(self, repository=None):
-        self.logger = setup_logger("MistyCare.SafetyEventService")
+        self.logger = setup_logger("AIstyCARE.SafetyEventService")
         self.repository = repository or SafetyEventRepository()
 
     def record_observation(

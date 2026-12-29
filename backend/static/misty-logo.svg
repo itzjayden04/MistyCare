@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 80" role="img" aria-label="MistyCare">
-  <rect width="360" height="80" fill="#000"/>
-  <text x="180" y="47" text-anchor="middle" fill="#fff"
-        font-family="'Segoe UI Light','Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif"
-        font-size="30" letter-spacing="7"><tspan font-weight="300">MISTY</tspan><tspan font-weight="600">CARE</tspan></text>
-  <rect x="150" y="60" width="60" height="1.5" fill="#fff" opacity="0.6"/>
-</svg>

@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - PRIVACY, SECURITY & SAFETY GOVERNANCE TEST
+# AISTYCARE - PRIVACY, SECURITY & SAFETY GOVERNANCE TEST
 # Roadmap 12.1 - 12.6
 # ==========================================
 #

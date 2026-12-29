@@ -1,9 +1,9 @@
 # ==========================================
-# MISTYCARE - TASK TIMELINE
+# AISTYCARE - TASK TIMELINE
 # Owner requirements 2026-12-07, items 4 and 5
 # ==========================================
 
-"""A flexible, editable timeline of Misty's tasks.
+"""A flexible, editable timeline of Aisty's tasks.
 
 - Every task is a *block*: a start time and a duration. Blocks may overlap.
 - Every task has an importance *tier*: 1 safety, 2 health, 3 user requests,

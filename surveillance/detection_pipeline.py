@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - DETECTION INGESTION PIPELINE
+# AISTYCARE - DETECTION INGESTION PIPELINE
 # Roadmap 3.2 - 3.8, 3.12 (detection logic layer)
 # ==========================================
 
@@ -82,7 +82,7 @@ class DetectionPipeline:
     _TEXT = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
 
     def __init__(self, event_service, clock=None, profiles=None, on_record=None):
-        self.logger = setup_logger("MistyCare.DetectionPipeline")
+        self.logger = setup_logger("AIstyCARE.DetectionPipeline")
         self.event_service = event_service
         self.profiles = dict(profiles or PROFILES)
         self._clock = clock or time.monotonic

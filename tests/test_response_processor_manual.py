@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - AI RESPONSE PROCESSING TEST
+# AISTYCARE - AI RESPONSE PROCESSING TEST
 # Roadmap 2.7.4 [Section 9.2.4]
 # ==========================================
 #
@@ -163,7 +163,7 @@ def run_tests():
 
     print("\n[TEST 6] Removing leading speaker labels...")
 
-    for raw in ("Assistant: Good morning.", "MistyCare:Good morning.", "misty : Good morning."):
+    for raw in ("Assistant: Good morning.", "AIstyCARE:Good morning.", "misty : Good morning."):
         result = processor.process(ok(raw))
         assert result["response"] == "Good morning.", result
         assert "speaker_label_removed" in result["notes"]
@@ -345,7 +345,7 @@ def run_tests():
     )
     assert engine.initialize()["success"] is True
 
-    result = engine.process_message("Hi Misty")
+    result = engine.process_message("Hi Aisty")
     print(result)
     assert result["success"] is True
     assert result["response"] == "**Hello** there!"
@@ -354,7 +354,7 @@ def run_tests():
     assert "speaker_label_removed" in result["processing_notes"]
     assert result["usage"] == {"total_tokens": 12}
     # The cleaned response is what gets persisted.
-    assert memory.messages == [("USER", "Hi Misty"), ("ASSISTANT", "**Hello** there!")]
+    assert memory.messages == [("USER", "Hi Aisty"), ("ASSISTANT", "**Hello** there!")]
 
     # A rejected response is not persisted as an assistant message.
     memory.messages.clear()

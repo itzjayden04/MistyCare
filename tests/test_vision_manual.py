@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - CAMERA SAFETY AND MOOD TEST (OFFLINE)
+# AISTYCARE - CAMERA SAFETY AND MOOD TEST (OFFLINE)
 # Owner approval 2026-12-08 ("OK camera")
 # ==========================================
 
@@ -34,7 +34,7 @@ def make():
 def run_tests():
     print("TEST: CAMERA SAFETY AND MOOD")
 
-    # 1. Fall at Misty's real frame rate (~1 picture / 1.7 s): upright, then lying lower for 8 s+.
+    # 1. Fall at Aisty's real frame rate (~1 picture / 1.7 s): upright, then lying lower for 8 s+.
     vision, pipeline, moods = make()
     t = 0.0
     for _ in range(4):
@@ -60,7 +60,7 @@ def run_tests():
     assert pipeline.ingested and pipeline.ingested[0][0] == "FALL_SUSPECTED"
     print("Fast fall passed.")
 
-    # 3. Not a fall: lying down where Misty never saw the person upright, bending, low confidence,
+    # 3. Not a fall: lying down where Aisty never saw the person upright, bending, low confidence,
     #    lying at the same height (e.g. reclining on a sofa).
     vision, pipeline, moods = make()
     for i in range(10):
@@ -100,7 +100,7 @@ def run_tests():
     vision.observe(face("happy", 0.6), 900.0)
     assert moods == ["UPSET", "HAPPY"]  # not clearly happy
     assert vision.last == {"time": 900.0, "person": True, "posture": None, "mood": "happy"}
-    # Busy talking with Misty -> no mood interruptions.
+    # Busy talking with Aisty -> no mood interruptions.
     vision, _, moods = make()
     vision.busy_provider = lambda: True
     for i in range(5):
@@ -119,12 +119,12 @@ def run_tests():
 
         def take_picture(self, width=640, height=480):
             Camera.calls += 1
-            assert (width, height) == (320, 240)  # small pictures keep Misty responsive
+            assert (width, height) == (320, 240)  # small pictures keep Aisty responsive
             return None
 
     now = [0.0]
     service = VisionService(Camera(), models_factory=lambda: None, clock=lambda: now[0])
-    assert service.step() is None and service.error == "No picture from Misty's camera."
+    assert service.step() is None and service.error == "No picture from Aisty's camera."
     assert service.step() is None and Camera.calls == 1  # backs off 10 s after a failed picture
     for _ in range(4):
         now[0] += 11

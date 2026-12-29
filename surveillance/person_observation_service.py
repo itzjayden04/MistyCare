@@ -14,7 +14,7 @@ class PersonObservationService:
     _ALIAS = re.compile(r"^[^\x00-\x1f\x7f]{1,80}$")
 
     def __init__(self, event_service, repository=None, mode="SIMULATION"):
-        self.logger = setup_logger("MistyCare.PersonObservation")
+        self.logger = setup_logger("AIstyCARE.PersonObservation")
         self.event_service = event_service
         self.repository = repository or FamiliarPersonRepository()
         self.mode = str(mode).strip().upper()

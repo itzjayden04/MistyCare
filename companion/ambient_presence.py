@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - AMBIENT PRESENCE
+# AISTYCARE - AMBIENT PRESENCE
 # Roadmap 4.6
 # ==========================================
 
@@ -40,7 +40,7 @@ class AmbientPresenceService:
 
     def __init__(self, robot, quiet_hours_provider=None, busy_provider=None,
                  mode="SIMULATION", clock=None, rng=None, sleep=None):
-        self.logger = setup_logger("MistyCare.AmbientPresence")
+        self.logger = setup_logger("AIstyCARE.AmbientPresence")
         self.robot = robot
         self.quiet_hours_provider = quiet_hours_provider if callable(quiet_hours_provider) else (lambda: False)
         self.busy_provider = busy_provider if callable(busy_provider) else (lambda: False)

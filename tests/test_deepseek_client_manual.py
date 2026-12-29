@@ -1,6 +1,6 @@
 
 """
-MistyCare - DeepSeek Client Manual Test
+AIstyCARE - DeepSeek Client Manual Test
 
 Tests DeepSeek client initialization,
 response generation, validation,
@@ -110,7 +110,7 @@ result = (
     deepseek.generate_response(
 
         "Reply with exactly this sentence: "
-        "MistyCare DeepSeek connection successful."
+        "AIstyCARE DeepSeek connection successful."
 
     )
 

@@ -1,6 +1,6 @@
 
 """
-MistyCare - Specialized Memory Repositories
+AIstyCARE - Specialized Memory Repositories
 
 Provides specialized repository operations for:
 
@@ -26,7 +26,7 @@ from monitoring.error_handler import handle_error
 # LOGGER
 # ==========================================
 
-logger = setup_logger("MistyCare.MemoryRepositories")
+logger = setup_logger("AIstyCARE.MemoryRepositories")
 
 
 # ==========================================

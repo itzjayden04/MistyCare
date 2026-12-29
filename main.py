@@ -1,8 +1,8 @@
 
 """
-MistyCare - Main Application Entry Point
+AIstyCARE - Main Application Entry Point
 
-Initializes, manages and shuts down the MistyCare application.
+Initializes, manages and shuts down the AIstyCARE application.
 Provides centralized application and robot health monitoring.
 """
 
@@ -30,6 +30,8 @@ from database import DatabaseManager
 from database.backup_service import DatabaseBackupService
 from database.diagnostic_event_repository import DiagnosticEventRepository
 from monitoring.diagnostics import diagnostic_events
+from homecare import CareCompanion, CareService
+from monitoring.activity import activity, tap_robot, tap_sensors
 from ai import DeepSeekClient, ConversationEngine, CompanionInteractionService, ReadingCompanionService
 from memory.memory_service import MemoryService
 from memory.validated_context_pipeline import ValidatedContextPipeline
@@ -47,7 +49,7 @@ from companion import ProactiveEngagementService, ProactiveEngagementScheduler, 
 # LOGGER
 # ==========================================
 
-logger = setup_logger("MistyCare.Main")
+logger = setup_logger("AIstyCARE.Main")
 
 
 # ==========================================
@@ -186,6 +188,9 @@ class MistyCareApplication:
             )
 
             return False
+
+        activity.reopen()
+        tap_robot(self.robot)  # every command to the robot shows in Input & Output
 
         # --------------------------------------
         # DATABASE INITIALIZATION
@@ -445,7 +450,7 @@ class MistyCareApplication:
         if Config.RETENTION_ENABLED:
             retention.start()
 
-        # Owner requirements 2026-12-07: task timeline + always-on "Hello Misty".
+        # Owner requirements 2026-12-07: task timeline + always-on "Hello Aisty".
         timeline = TaskTimeline(store=TaskStore())
         assistant = MistyAssistant(
             self.robot, speech_to_text, speech_output, timeline,
@@ -467,6 +472,7 @@ class MistyCareApplication:
             sensors = MistySensorFeed(self.robot.pubsub_url)
         else:
             sensors = SimulatedSensors()
+        tap_sensors(sensors)
         pet = PetBehaviour(
             self.robot, sensors, motion=motion, say=speech_output.speak,
             doa_front=Config.DOA_FRONT_DEGREES, doa_left_positive=Config.DOA_LEFT_IS_POSITIVE,
@@ -479,9 +485,9 @@ class MistyCareApplication:
         if robot_mode == "REAL":
             # Owner request 2026-12-08: all sensors always on. The camera runs face
             # recognition (which also gives face positions); if that fails, plain
-            # face detection still lets Misty look at people.
+            # face detection still lets Aisty look at people.
             camera_on = Config.FACE_RECOGNITION_AT_START and faces.set_recognition(True, announce=False).get("success")
-            # Detectors (faces, objects) are switched on again whenever Misty reconnects.
+            # Detectors (faces, objects) are switched on again whenever Aisty reconnects.
             pet.start(detect_faces=not camera_on, detect_objects=Config.OBJECT_DETECTION,
                       rearm=(lambda: faces.set_recognition(True, announce=False))
                       if Config.FACE_RECOGNITION_AT_START else None)
@@ -516,17 +522,27 @@ class MistyCareApplication:
             perception.start()
         if robot_mode == "REAL" and Config.PET_BEHAVIOUR:
             pet.start_patrol(assistant.patrol_allowed, waiting_for=assistant.patrol_waiting_for)  # roams only when patrol mode is on
-        self.services.update({"timeline": timeline, "notifications": notifications, "assistant": assistant,
+        # Homecare (2026-12-30): water, check-ins, readings, exercise, games, lists, family, briefings.
+        care = CareService(reminders=reminder_service)
+        assistant.care = CareCompanion(
+            care, robot=self.robot, say=assistant._say, add_task=timeline.add,
+            notify=lambda title, level="INFO": notifications.notify(title, level=level, category="CARE"),
+            quiet=quiet_hours_service.is_active,
+        )
+        self.services.update({"care": care, "timeline": timeline, "notifications": notifications, "assistant": assistant,
                               "faces": faces, "announcer": notifications.announcer, "motion": motion,
                               "pet": pet, "perception": perception})
-        if robot_mode == "REAL" and Config.ASSISTANT_ENABLED:
+        assistant.typed_only = robot_mode != "REAL"
+        if Config.ASSISTANT_ENABLED:
             started = assistant.start()
             if not started.get("success"):
                 notifications.notify(started.get("error", "Assistant could not start."), "WARNING", "ASSISTANT")
         self.system_monitor.register_module(
             module_name="Assistant",
             status="HEALTHY" if assistant.get_status()["running"] or robot_mode != "REAL" else "WARNING",
-            message=("Listening for \"Hello Misty\"." if assistant.get_status()["running"]
+            message=("Ready for typed requests (simulation has no microphone)."
+                     if assistant.get_status()["running"] and assistant.typed_only
+                     else "Listening for \"Hello Aisty\"." if assistant.get_status()["running"]
                      else "Assistant needs the real robot and a speech model."),
         )
         self.system_monitor.register_module(
@@ -604,7 +620,7 @@ class MistyCareApplication:
         return states
 
     def control_module(self, name, action):
-        """Start or stop one background worker without restarting MistyCare."""
+        """Start or stop one background worker without restarting AIstyCARE."""
         if name not in self.CONTROLLABLE_MODULES:
             return {"success": False, "error": "Module is not controllable or was not found."}
         if action not in ("start", "stop"):
@@ -682,6 +698,7 @@ class MistyCareApplication:
             "Shutting down %s...",
             Config.APP_NAME
         )
+        activity.close()  # let waiting dashboards go
 
         if self.reminder_scheduler is not None:
             scheduler_result = self.reminder_scheduler.stop()
@@ -841,20 +858,20 @@ if __name__ == "__main__":
         if startup_result:
 
             logger.info(
-                "MistyCare is running."
+                "AIstyCARE is running."
             )
 
             # Display system status
             system_status = application.get_system_status()
 
-            print("\n========== MISTYCARE SYSTEM STATUS ==========")
+            print("\n========== AISTYCARE SYSTEM STATUS ==========")
 
             print(system_status)
 
         else:
 
             logger.error(
-                "MistyCare startup failed."
+                "AIstyCARE startup failed."
             )
 
     except Exception as error:

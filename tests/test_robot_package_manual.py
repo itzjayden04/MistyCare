@@ -1,12 +1,12 @@
 """
-MistyCare - Robot Package Verification
+AIstyCARE - Robot Package Verification
 """
 
 from robot import RobotInterface, MistySimulation
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.RobotPackageTest")
+logger = setup_logger("AIstyCARE.RobotPackageTest")
 
 
 # ==========================================
@@ -57,7 +57,7 @@ print(robot.get_status())
 print("\n========== SPEECH TEST ==========")
 
 assert robot.speak(
-    "MistyCare robot package verification."
+    "AIstyCARE robot package verification."
 ) is True
 
 

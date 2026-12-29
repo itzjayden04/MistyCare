@@ -10,7 +10,7 @@ class CommunicationStyleService:
     VERBOSITIES = {"BRIEF", "STANDARD", "DETAILED"}
 
     def __init__(self, repository=None):
-        self.logger = setup_logger("MistyCare.CommunicationStyle")
+        self.logger = setup_logger("AIstyCARE.CommunicationStyle")
         self.repository = repository or CommunicationStyleRepository()
 
     def get_settings(self):

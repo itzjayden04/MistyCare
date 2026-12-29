@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - SMOKE ALARM T3 AUDIO DETECTOR
+# AISTYCARE - SMOKE ALARM T3 AUDIO DETECTOR
 # Roadmap 3.5
 # ==========================================
 

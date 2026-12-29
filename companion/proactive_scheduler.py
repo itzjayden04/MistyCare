@@ -15,7 +15,7 @@ class ProactiveEngagementScheduler:
         if (not isinstance(interval_seconds, (int, float)) or isinstance(interval_seconds, bool)
                 or not 5 <= interval_seconds <= 3600):
             raise ValueError("interval_seconds must be from 5 to 3600.")
-        self.logger = setup_logger("MistyCare.ProactiveEngagementScheduler")
+        self.logger = setup_logger("AIstyCARE.ProactiveEngagementScheduler")
         self.service = service
         self.presence_provider = presence_provider
         self.quiet_hours_provider = quiet_hours_provider

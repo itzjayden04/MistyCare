@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - AI RESPONSE PROCESSING
+# AISTYCARE - AI RESPONSE PROCESSING
 # Roadmap 2.7.4 [Section 9.2.4]
 # ==========================================
 
@@ -41,12 +41,12 @@ class AIResponseProcessor:
     # only if the complete sentences keep at least this share of the text.
     PROVIDER_TRIM_RATIO = 0.25
 
-    # Text that only appears in MistyCare's own request construction. If a
+    # Text that only appears in AIstyCARE's own request construction. If a
     # response contains it, the model is echoing its prompt or context.
     INTERNAL_MARKERS = (
         "[retrieved memory context]",
     )
-    # Section headers of the MistyCare system prompt (ai/system_prompt.py).
+    # Section headers of the AIstyCARE system prompt (ai/system_prompt.py).
     # Two or more in one response means the system prompt is being leaked.
     SYSTEM_PROMPT_HEADERS = (
         "personality:",
@@ -59,13 +59,13 @@ class AIResponseProcessor:
 
     # Leading speaker labels a model sometimes prepends ("Assistant: Hi").
     _SPEAKER_LABEL = re.compile(
-        r"^\s*(?:assistant|mistycare|misty|ai)\s*:\s*", re.IGNORECASE
+        r"^\s*(?:assistant|aistycare|aisty|mistycare|misty|ai)\s*:\s*", re.IGNORECASE
     )
     # End of a sentence, optionally followed by closing quotes/brackets.
     _SENTENCE_END = re.compile(r"[.!?。！？](?:[\"')\]]+)?(?=\s|$)")
 
     def __init__(self, max_response_length=12000, min_truncation_ratio=0.5):
-        self.logger = setup_logger("MistyCare.AIResponseProcessor")
+        self.logger = setup_logger("AIstyCARE.AIResponseProcessor")
         if (
             not isinstance(max_response_length, int)
             or isinstance(max_response_length, bool)
