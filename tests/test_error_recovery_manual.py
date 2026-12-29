@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - AI ERROR HANDLING & RECOVERY TEST
+# AISTYCARE - AI ERROR HANDLING & RECOVERY TEST
 # Roadmap 2.7.6 [Section 9.2.6]
 # ==========================================
 #

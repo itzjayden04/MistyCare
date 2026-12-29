@@ -1,11 +1,12 @@
 """
-MistyCare - Robot Simulation
+AIstyCARE - Robot Simulation
 
 Simulates Misty 2 robot operations
 without requiring physical hardware.
 """
 import math
 
+from robot.builtins import ACTIONS, IMAGES, SOUNDS
 from robot.robot_interface import RobotInterface
 from monitoring.logger import setup_logger
 from monitoring.health_check import report_health
@@ -16,7 +17,7 @@ from monitoring.health_check import report_health
 # LOGGER
 # ==========================================
 
-logger = setup_logger("MistyCare.RobotSimulation")
+logger = setup_logger("AIstyCARE.RobotSimulation")
 
 
 # ==========================================
@@ -28,7 +29,7 @@ class MistySimulation(RobotInterface):
     """
     Simulated implementation of Misty 2.
 
-    This class allows MistyCare to test robot
+    This class allows AIstyCARE to test robot
     operations without physical hardware.
     """
 
@@ -248,7 +249,7 @@ class MistySimulation(RobotInterface):
             len(text)
         )
 
-        print("\n[MISTY SIMULATION] Speech output requested.")
+        print("\n[AISTY SIMULATION] Speech output requested.")
 
         return True
 
@@ -348,6 +349,31 @@ class MistySimulation(RobotInterface):
             return False
         self.expression = expression
         logger.info("Simulated expression changed: %s", expression)
+        return True
+
+    def play_action(self, name: str) -> bool:
+        """Jump to the pose and face the built-in action ends with."""
+        if not self.connected or name not in ACTIONS:
+            return False
+        _, _, _, expression, arms, head = ACTIONS[name]
+        self.expression = expression or self.expression
+        if arms:
+            self.arms = {"left": self.clamp_arm(arms[0]), "right": self.clamp_arm(arms[1])}
+        if head:
+            self.head = self.clamp_head(*head)
+        self.last_action = name
+        return True
+
+    def show_image(self, name: str) -> bool:
+        if not self.connected or name not in IMAGES:
+            return False
+        self.expression = IMAGES[name][2] or self.expression
+        return True
+
+    def play_sound(self, name: str) -> bool:
+        if not self.connected or name not in SOUNDS:
+            return False
+        self.last_sound = name
         return True
 
     # ======================================

@@ -1,6 +1,6 @@
 
 """
-MistyCare - Application System Status Test
+AIstyCARE - Application System Status Test
 
 Tests application initialization and centralized
 system health status retrieval.
@@ -10,7 +10,7 @@ from main import MistyCareApplication
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.StatusTest")
+logger = setup_logger("AIstyCARE.StatusTest")
 
 
 # ==========================================

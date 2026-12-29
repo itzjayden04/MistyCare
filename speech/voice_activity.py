@@ -26,7 +26,7 @@ class VoiceActivityDetector:
         min_speech_frames=3,
         end_silence_frames=10,
     ):
-        self.logger = setup_logger("MistyCare.VoiceActivityDetector")
+        self.logger = setup_logger("AIstyCARE.VoiceActivityDetector")
         if (
             not isinstance(threshold, (int, float))
             or isinstance(threshold, bool)

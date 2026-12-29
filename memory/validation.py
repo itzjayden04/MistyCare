@@ -1,6 +1,6 @@
 
 """
-MistyCare - Memory Validation
+AIstyCARE - Memory Validation
 
 Centralized validation rules for:
 - Memory content

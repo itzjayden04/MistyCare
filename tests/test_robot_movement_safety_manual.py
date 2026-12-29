@@ -1,12 +1,12 @@
 """
-MistyCare - Robot Movement Safety Test
+AIstyCARE - Robot Movement Safety Test
 """
 
 from robot.simulation import MistySimulation
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.MovementSafetyTest")
+logger = setup_logger("AIstyCARE.MovementSafetyTest")
 
 
 # ==========================================

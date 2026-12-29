@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - VOICE INTERACTION PIPELINE
+# AISTYCARE - VOICE INTERACTION PIPELINE
 # Roadmap 7.3 (with 7.4 VAD gating, 7.5 state management, 7.6 timing)
 # ==========================================
 
@@ -33,7 +33,7 @@ class VoiceInteractionPipeline:
 
     def __init__(self, speech_to_text, companion, interaction_manager,
                  speech_output=None, voice_activity=None, metrics_capacity=100):
-        self.logger = setup_logger("MistyCare.VoicePipeline")
+        self.logger = setup_logger("AIstyCARE.VoicePipeline")
         self.speech_to_text = speech_to_text
         self.companion = companion
         self.interaction_manager = interaction_manager

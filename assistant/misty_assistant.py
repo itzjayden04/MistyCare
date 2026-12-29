@@ -1,42 +1,43 @@
 # ==========================================
-# MISTYCARE - ALWAYS-ON MISTY ASSISTANT
+# AISTYCARE - ALWAYS-ON MISTY ASSISTANT
 # Owner requirements 2026-12-07, items 1-7
 # ==========================================
 
-"""Always listening for "Hello Misty", planning work on the task timeline.
+"""Always listening for "Hello Aisty", planning work on the task timeline.
 
 Two background threads:
-- listener: records short clips from Misty's microphone and waits for the
-  wake phrase. After "Hello Misty" it asks what to do (blue light), hears
+- listener: records short clips from Aisty's microphone and waits for the
+  wake phrase. After "Hello Aisty" it asks what to do (blue light), hears
   the request, and turns it into a task on the timeline. It keeps listening
-  while tasks run (green light), except while Misty itself is speaking.
+  while tasks run (green light), except while Aisty itself is speaking.
 - executor: advances the timeline every half second, runs the task that
   should run now, pauses it when something more important arrives, resumes
   it afterwards, and watches the battery.
 
 Privacy: clips before the wake phrase are never shown, saved or sent.
-Only the user's request after "Hello Misty" goes to the AI.
+Only the user's request after "Hello Aisty" goes to the AI.
 """
 
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from assistant import actuators, command_filter, intents, led_scheme
+from assistant import actuators, command_filter, identity, intents, led_scheme
 from assistant.reactions import ReactionEngine
 from assistant.tiers import ALERT_MOMENT, ALERT_SPEECH, DETECTION_KIND
+from monitoring.activity import IN, THINK, activity
 from monitoring.error_handler import handle_error
 from monitoring.logger import setup_logger
 from speech.audio_convert import to_mono_pcm16
 
-logger = setup_logger("MistyCare.Assistant")
+logger = setup_logger("AIstyCARE.Assistant")
 
 WAKE_SECONDS = 4
 AWAKE_CLIP_SECONDS = 5
 AWAKE_MINUTES = 10  # owner request: back to purple after 10 minutes without commands
 REQUEST_SECONDS = 7
-# Misty's text-to-speech starts about a second after the request is accepted;
-# without this allowance the microphone opened while Misty was still talking.
+# Aisty's text-to-speech starts about a second after the request is accepted;
+# without this allowance the microphone opened while Aisty was still talking.
 SPEECH_START_LATENCY = 1.2
 LOW_BATTERY = 20
 CRITICAL_BATTERY = 10
@@ -76,7 +77,6 @@ class MistyAssistant:
     def __init__(self, robot, recognizer, speech, timeline, companion=None, notifications=None,
                  movements=None, wake_matcher=None, clock=None, monotonic=None, sleep=None, motion=None,
                  pet=None):
-        from scripts.talk_to_misty import is_wake_phrase
         self.robot = robot
         self.recognizer = recognizer
         self.speech = speech
@@ -85,12 +85,15 @@ class MistyAssistant:
         self.notifications = notifications
         self.movements = movements
         self.motion = motion
+        self.care = None  # homecare features: water, check-ins, exercise, games, lists (2026-12-30)
         self.pet = pet  # pet-like behaviour: turn to the voice, look at people, follow
-        self.perception = None  # everything Misty senses, put together (2026-12-09)
+        self.perception = None  # everything Aisty senses, put together (2026-12-09)
         self._last_activity = -1e9
-        self.is_wake = wake_matcher or is_wake_phrase
+        self.is_wake = wake_matcher or identity.is_wake_phrase
         self.reactions = ReactionEngine(robot, charging_provider=self._is_charging, led_override=self._led_for)
         self.reactions.held_parts_provider = self._held_parts
+        self.reactions.speaking_provider = self._speaking
+        self.typed_only = False  # simulation: plan and run tasks, but no microphone
         self.awake_until = 0.0
         self.last_spoken, self.last_spoken_at, self.last_question_at = None, None, None
         self.ignored = {}
@@ -115,28 +118,36 @@ class MistyAssistant:
     def start(self):
         if self._threads and any(t.is_alive() for t in self._threads):
             return {"success": True, "message": "Assistant is already running."}
-        if not callable(getattr(self.robot, "record_audio", None)):
-            return {"success": False, "error": "This robot has no microphone access (use ROBOT_MODE=REAL)."}
-        if not getattr(self.recognizer, "initialized", False):
-            return {"success": False, "error": "Speech recognition is unavailable; check SPEECH_MODEL_PATH."}
+        can_listen = callable(getattr(self.robot, "record_audio", None))
+        if not self.typed_only:
+            if not can_listen:
+                return {"success": False, "error": "This robot has no microphone access (use ROBOT_MODE=REAL)."}
+            if not getattr(self.recognizer, "initialized", False):
+                return {"success": False, "error": "Speech recognition is unavailable; check SPEECH_MODEL_PATH."}
         self._stop.clear()
-        self._threads = [threading.Thread(target=self._listen_loop, name="MistyListener", daemon=True),
-                         threading.Thread(target=self._execute_loop, name="MistyExecutor", daemon=True)]
+        self._threads = [threading.Thread(target=self._execute_loop, name="AistyExecutor", daemon=True)]
+        if not self.typed_only:
+            self._threads.append(threading.Thread(target=self._listen_loop, name="AistyListener", daemon=True))
         for thread in self._threads:
             thread.start()
         self._set_state("IDLE")
-        # Owner 2026-12-09: Misty starts awake (blue, listening for requests) and only goes
-        # purple ("Hello Misty" only) after 10 minutes without a spoken command, patrolling or not.
+        # Owner 2026-12-09: Aisty starts awake (blue, listening for requests) and only goes
+        # purple ("Hello Aisty" only) after 10 minutes without a spoken command, patrolling or not.
         self._wake_up()
         self._last_activity = -1e9  # nobody has talked yet: patrol may start straight away
         self.reactions.react("IDLE")  # shown blue while awake
         if self.notifications is not None:
-            self.notifications.notify("Misty is awake and listening (blue).", level="SUCCESS",
-                                      category="ASSISTANT", speak="I'm ready and listening.")
+            self.notifications.notify(
+                "Aisty is ready (simulation, typed requests)." if self.typed_only
+                else "Aisty is awake and listening (blue).", level="SUCCESS", category="ASSISTANT",
+                speak="I'm ready." if self.typed_only else "I'm ready and listening.")
         return {"success": True, "message": "Assistant started."}
 
     def stop(self, timeout=8):
         self._stop.set()
+        self.reactions.cancel()
+        if self.care is not None:
+            self.care.cancel()
         for thread in self._threads:
             thread.join(timeout=timeout)
         self._threads = []
@@ -188,19 +199,19 @@ class MistyAssistant:
                 else:
                     failures += 1
                     if failures in (3, 30):
-                        self._notify("Misty's microphone is not responding.", "WARNING")
+                        self._notify("Aisty's microphone is not responding.", "WARNING")
                     self._sleep(min(10, 1 + failures))
             except Exception as exc:
                 handle_error("Assistant.Listener", exc)
                 self._sleep(2)
 
     def _record(self, seconds):
-        """Record a clip; keep MistyCare's light colour on the whole time.
+        """Record a clip; keep AIstyCARE's light colour on the whole time.
 
-        Misty switches its own recording light on and off with every clip, so the
+        Aisty switches its own recording light on and off with every clip, so the
         colour is put back both when a clip starts and when it stops, and the next
         clip starts straight away while the last one downloads in the background:
-        the light stays blue (or purple) and Misty keeps listening (2026-12-09)."""
+        the light stays blue (or purple) and Aisty keeps listening (2026-12-09)."""
         state = self.reactions.led_state or ("LISTENING" if self.is_awake() else "IDLE")
         show = lambda: led_scheme.apply(self.robot, state)  # noqa: E731
         try:
@@ -221,25 +232,34 @@ class MistyAssistant:
     def go_to_sleep(self, announce=True):
         self.awake_until = 0.0
         if announce:
-            self._say_and_wait("Okay, I'll rest now. Say Hello Misty when you need me.")
+            self._say_and_wait("Okay, I'll rest now. Say Hello Aisty when you need me.")
+            self.reactions.react("BEDTIME")
+            self._sleep(2.5)  # let it lie down before the light goes back to resting
         self._back_to_rest()
-        self._notify("Misty is resting (purple). Say \"Hello Misty\" to wake it.", "INFO")
+        self._notify("Aisty is resting (purple). Say \"Hello Aisty\" to wake it.", "INFO")
 
     def _led_for(self, led_state):
-        """While awake, Misty stays blue (still listening), except for alerts."""
+        """While awake, Aisty stays blue (still listening), except for alerts."""
         if self.is_awake() and led_state in ("IDLE", "THINKING", "WORKING", "REMINDER", "PAUSED"):
             return "LISTENING"
         return led_state
 
     def _on_heard(self, heard):
-        """Handle one transcribed clip. Returns True if Misty acted on it."""
+        """Handle one transcribed clip. Returns True if Aisty acted on it."""
         text = heard.get("transcript", "")
         if not self.is_awake():
             if self.is_wake(text):
-                self.handle_wake()
+                activity.record(IN, "voice", f"Heard the wake phrase \"{identity.WAKE_PHRASE}\"")
+                with activity.thinking("Woken by voice"):
+                    activity.step("Heard", f"\"{identity.WAKE_PHRASE}\", so I wake up and ask what you need.")
+                    self.handle_wake()
                 return True
+            if text:  # privacy: only the fact, never the words
+                activity.record(IN, "voice", "Heard talking before the wake phrase", "Not kept and not shown.",
+                                every=10.0)
             return False
-        if self.is_wake(text) and len(text.split()) <= 3:
+        if self.is_wake(text) and len(text.split()) <= 4:
+            activity.record(IN, "voice", f"Heard \"{identity.WAKE_PHRASE}\" again")
             self._wake_up()
             self._turn_to_caller()
             self.reactions.react("WAKE_GREET")
@@ -248,17 +268,26 @@ class MistyAssistant:
             return True
         decision, reason = command_filter.classify(
             text, heard.get("confidence"), heard.get("recognition_status"),
-            self.last_spoken, self.last_spoken_at, self.last_question_at, self._mono())
+            self.last_spoken, self.last_spoken_at, self.last_question_at, self._mono(),
+            expecting=self.care is not None and self.care.expecting())
         if decision == "IGNORE":
             self.ignored[reason] = self.ignored.get(reason, 0) + 1
+            if reason != "silence":  # privacy: the reason only, never other people's words
+                activity.record(IN, "voice", "Ignored a sound", reason, every=5.0, key=f"ignored:{reason}")
             return False
+        text = identity.normalise(text)
+        activity.record(IN, "voice", "Heard you", text)
         if decision == "SLEEP":
             self.go_to_sleep()
             return True
         self._wake_up()
         self.stats["requests"] += 1
-        self.reactions.react("THINKING")
-        self.handle_request(text)
+        with activity.thinking("Heard a command", text):
+            activity.step("Heard", f"\"{text}\""
+                          + (f" (recognition {round(heard['confidence'] * 100)}% sure)" if heard.get("confidence") else ""))
+            activity.step("Is it for me?", f"Yes: {reason}.")
+            self.reactions.react("THINKING")
+            self.handle_request(text)
         self._back_to_rest()
         return True
 
@@ -301,21 +330,61 @@ class MistyAssistant:
             self.reactions.react("THINKING")
             if not request:
                 self.stats["not_understood"] += 1
+                activity.step("Heard", "Nothing I could understand.", ok=False)
                 self.reactions.react("NOT_UNDERSTOOD")
                 self._say_and_wait("Sorry, I didn't catch that. I'm still listening.")
                 return {"handled": False}
             self.stats["requests"] += 1
+            request = identity.normalise(request)
+            activity.record(IN, "voice", "Heard you", request)
+            activity.step("Heard", f"\"{request}\"")
             self.reactions.react("THINKING")
             return self.handle_request(request)
         finally:
             # Always back to rest, even if a request failed, or patrol would wait forever.
             self._back_to_rest()
 
-    def handle_request(self, request):
+    def handle_request(self, request, source="voice"):
         """Turn a request into a control action or a timeline task."""
+        with activity.thinking("Typed request" if source == "typed" else "Request", request, source=source):
+            result = self._handle_request(request)
+            if result.get("task"):
+                activity.result(f"Planned: {result['task']['title']}")
+            return result
+
+    DECISIONS = {"SCHEDULED": "it is for later, so I put it on the timeline",
+                 "STARTS_NEXT": "nothing else is running, so I start now",
+                 "RUNS_ALONGSIDE": "it needs other body parts than my current task, so I do both",
+                 "INTERRUPTS_CURRENT": "it is more important than my current task, so I pause that one",
+                 "WAITS_FOR_CURRENT": "I finish my current task first"}
+
+    def _handle_request(self, request):
         now_local = self._clock().astimezone()
+        request = identity.normalise(request)
         intent = intents.parse(request, now_local)
+        if self.care is not None:
+            # An open question (check-in, brain game) gets the answer, unless this is a clear command.
+            answered = self.care.answer(request, intent)
+            if answered:
+                activity.step("Understood", "An answer to my question.")
+                activity.step("Decision", f"I reply: {answered}")
+                self._say_and_wait(answered)
+                return {"handled": True, "care": True}
+            # "Read my emergency card" asks for information; it is not a call for help.
+            if intent.get("kind") == "HELP_REQUEST" and self.care.asks_for_card(request):
+                intent = {"action": "TASK", "kind": "CONVERSATION"}
+            if intent.get("kind") in (None, "CONVERSATION", "GAME") \
+                    and intent.get("control") in (None, "DESCRIBE_PLAN"):
+                care = self.care.parse(request)
+                if care and care.get("say"):
+                    activity.step("Understood", "A homecare request I can answer from my own records.")
+                    activity.step("Decision", f"I reply: {care['say']}")
+                    self._say_and_wait(care["say"])
+                    return {"handled": True, "care": True}
+                if care:
+                    intent = {"action": "TASK", "duration": 2, **care["task"]}
         action = intent["action"]
+        activity.step("Understood", self._explain_intent(intent))
         if action == "CONTROL":
             return self._control(intent)
         if action != "TASK":
@@ -324,12 +393,16 @@ class MistyAssistant:
         added = self.timeline.add(
             intent["title"], kind=intent["kind"],
             start_at=start.astimezone(timezone.utc) if start else None,
-            duration_minutes=intent["duration"], payload=intent["payload"],
+            duration_minutes=intent["duration"],
+            payload=dict(intent["payload"], trace_id=activity.current_trace()),
         )
         if not added.get("success"):
             self._say_and_wait("Sorry, I couldn't plan that.")
             return {"handled": False, "error": added.get("error")}
         task, decision = added["task"], added["decision"]
+        activity.step("Priority", f"Tier {task['tier']} ({task['tier_name'].replace('_', ' ').lower()}), needs: "
+                                  f"{', '.join(p.lower() for p in task['parts'])}.")
+        activity.step("Decision", f"{self.DECISIONS.get(decision, decision)}.")
         if decision == "SCHEDULED":
             self._say_and_wait(f"Okay, I'll remind you at {start.strftime('%I:%M %p').lstrip('0')}.")
             self._notify(f"Scheduled: {task['title']} at {start.strftime('%H:%M')}", "INFO", "TIMELINE")
@@ -337,20 +410,40 @@ class MistyAssistant:
             self._say_and_wait("Sure, I'll do that right after this.")
         return {"handled": True, "task": task, "decision": decision}
 
+    @staticmethod
+    def _explain_intent(intent):
+        if intent["action"] == "CONTROL":
+            return f"A direct command: {intent['control'].replace('_', ' ').lower()}."
+        if intent["action"] != "TASK":
+            return "Nothing to do."
+        if intent["kind"] == "CONVERSATION":
+            return "No fixed command matches, so this is a conversation for the AI."
+        return f"A task: {intent['title']}."
+
+    def stop_current(self):
+        """Stop everything Aisty is doing now: (tasks stopped, was it moving). Planned tasks stay."""
+        asking = self.care is not None and self.care.cancel()
+        running = self.timeline.running()
+        moving = self.pet is not None and self.pet.mode != "IDLE"
+        if moving:
+            self.pet.cancel()
+        if running:
+            self.speech.stop()
+            for task in running:
+                self._stop_parts(task.get("parts"))
+                self.timeline.cancel(task["id"])
+                self._task_until.pop(task["id"], None)
+            self.busy_until = 0
+            if self.state == "WORKING":
+                self._set_state("IDLE")
+        return bool(running) or asking, moving
+
     def _control(self, intent):
         control = intent["control"]
+        activity.step("Decision", "I can do this straight away, without the AI.")
         if control == "CANCEL_CURRENT":
-            running = self.timeline.running()  # "stop" stops everything Misty is doing
-            moving = self.pet is not None and self.pet.mode != "IDLE"
-            if moving:
-                self.pet.cancel()
+            running, moving = self.stop_current()
             if running:
-                self.speech.stop()
-                for task in running:
-                    self._stop_parts(task.get("parts"))
-                    self.timeline.cancel(task["id"])
-                    self._task_until.pop(task["id"], None)
-                self.busy_until = 0
                 self._say_and_wait("Okay, I'll stay here." if moving else "Okay, stopped.")
             elif moving:
                 self._say_and_wait("Okay, I'll stay here.")
@@ -371,7 +464,7 @@ class MistyAssistant:
             self._say_and_wait(self.perception.describe() if self.perception is not None
                                else "I can't use my sensors right now.")
         elif control == "ASK_TIME":
-            self._say_and_wait("When should I remind you? Say Hello Misty and include a time, "
+            self._say_and_wait("When should I remind you? Say Hello Aisty and include a time, "
                                "like in ten minutes, or at three p m.")
         return {"handled": True, "control": control}
 
@@ -391,7 +484,7 @@ class MistyAssistant:
                                "once I'm taken off it.")
             return
         self._say_and_wait("Okay, patrol mode is on. I'll wander around and keep an eye on things. "
-                           "Say Hello Misty, stop patrol, when you want me to stay.")
+                           "Say Hello Aisty, stop patrol, when you want me to stay.")
         self._last_activity, self._roam_after_reply = -1e9, True  # start now, not 45 s after the talk
         if self.pet is not None:
             self.pet.roam_now()
@@ -423,19 +516,22 @@ class MistyAssistant:
     def step(self):
         """One executor pass: battery, timeline events, task completion, sleep timer."""
         self._check_battery()
+        if self.care is not None:
+            self.care.tick()
         if self.awake_until and self.timeline.current():
             self.awake_until = max(self.awake_until, self._mono() + AWAKE_MINUTES * 60)
         if self.awake_until and not self.is_awake() and self.state not in ("GREETING", "LISTENING") \
                 and not self._speaking():
             self.go_to_sleep()
         if self.state == "LISTENING":
-            return  # hold the plan while the user is talking to Misty
+            return  # hold the plan while the user is talking to Aisty
         if self.pet is not None and self.state in ("IDLE", "WORKING") and not self._speaking():
             try:
                 self.pet.idle_tick(self.is_awake())
             except Exception as exc:
                 handle_error("Assistant.Pet", exc)
         for event, task in self.timeline.tick():
+            activity.record(THINK, "timeline", f"{event.capitalize()}: {task.title}", f"tier {task.tier}")
             if event == "PAUSED":
                 self.stats["interruptions"] += 1
                 self._stop_parts(task.parts)  # stop only what the paused task was using
@@ -456,17 +552,25 @@ class MistyAssistant:
             self._back_to_rest()
 
     def _run(self, task, resumed=False):
+        """Run a task inside its thinking trace (the one that planned it, when there is one)."""
+        source = "timeline" if task.payload.get("trace_id") is None else "voice"
+        with activity.thinking(f"Task: {task.title}", source=source, trace=task.payload.get("trace_id") or -1):
+            activity.step("Start" if not resumed else "Resume", f"{task.title} (tier {task.tier}).")
+            self._run_task(task, resumed)
+            activity.result(task.payload.get("spoken"))
+
+    def _run_task(self, task, resumed=False):
         self._set_state("WORKING")
         payload = task.payload
         kind = payload.get("type")
-        if resumed and payload.get("spoken"):
+        if resumed and payload.get("spoken") and kind != "CARE":  # exercise and games start again
             self.reactions.react("RESUMED")
             self._say(f"Now, back to {task.title.lower()}. {payload['spoken']}")
             return
         text, moment, action, pet_job, job = None, "SPEAKING", None, None, None
         try:
             if kind == "CHAT" and self.companion is not None:
-                self.reactions.react("THINKING")
+                self.reactions.react("PONDERING")
                 result = self.companion.chat(payload["text"], conversation_id=self.conversation_id)
                 if result.get("success"):
                     self.conversation_id = result.get("conversation_id")
@@ -475,7 +579,7 @@ class MistyAssistant:
                 else:
                     text = result.get("fallback_response") or "Sorry, I'm having trouble thinking right now."
             elif kind == "ACTIVITY" and self.companion is not None:
-                self.reactions.react("THINKING")
+                self.reactions.react("PONDERING")
                 result = self.companion.create_activity(payload["activity"], topic=payload.get("topic"),
                                                         conversation_id=self.conversation_id)
                 text = (result.get("speech_text") or result.get("response")) if result.get("success") \
@@ -488,7 +592,7 @@ class MistyAssistant:
             elif kind == "HELP":
                 text, moment = ("I'm here. If this is an emergency, please call 999 now, or 994 for a fire, "
                                 "or ask someone nearby for help."), "PANIC"
-                self._notify("Help request heard by Misty.", "CRITICAL", "SAFETY")
+                self._notify("Help request heard by Aisty.", "CRITICAL", "SAFETY")
             elif kind == "SAFETY_ALERT":
                 if self.pet is not None:
                     self.pet.cancel()
@@ -498,6 +602,12 @@ class MistyAssistant:
                 # The camera noticed something (looks upset, lying still): ask, then listen.
                 text, moment = payload.get("text"), payload.get("moment", "WORRIED")
                 self._wake_up()
+            elif kind == "CARE" and self.care is not None:
+                text, moment, care_job = self.care.run(payload)
+                if self.care.expecting():
+                    self._wake_up()  # stay awake to hear the answer
+                if care_job is not None:
+                    job = (care_job, ())
             elif kind == "CHARGING":
                 text, moment = payload.get("text", "My battery is low. Please put me on my charger."), "LOW_BATTERY"
             elif kind == "MOVE" and self.motion is not None:
@@ -545,8 +655,10 @@ class MistyAssistant:
             handle_error("Assistant.Task", exc)
             text = "Sorry, something went wrong with that."
         payload["spoken"] = text
+        activity.step("Action", f"Say it with the {moment.lower().replace('_', ' ')} face and gesture"
+                      + (f", then do the {str(job[1][0]).replace('_', ' ')} move" if job and job[1] else "") + ".")
         # Don't move a head or arms another running task is using (e.g. joke while following).
-        self.reactions.react(moment, skip=self._held_parts(exclude=task.id))
+        self.reactions.react(moment, skip=self._held_parts(exclude=task.id), builtin=not (pet_job or job or action))
         self._say(text)
         self._task_until[task.id] = self.busy_until  # a spoken task is done when the line ends
         if pet_job:
@@ -601,6 +713,8 @@ class MistyAssistant:
     def _stop_parts(self, parts):
         """Stop what a paused task was doing with these parts."""
         parts = set(parts or actuators.ALL)
+        if self.care is not None and actuators.VOICE in parts:
+            self.care.pause()
         if parts & {actuators.WHEELS, actuators.HEAD, actuators.ARMS} and self.pet is not None:
             self.pet.cancel()
         if actuators.WHEELS in parts:
@@ -612,7 +726,7 @@ class MistyAssistant:
             self.speech.stop()
 
     def _turn_to_caller(self):
-        """Pet-like: face whoever said "Hello Misty" (by the voice direction)."""
+        """Pet-like: face whoever said "Hello Aisty" (by the voice direction)."""
         if self.pet is None or not self.pet.enabled:
             return False
         try:
@@ -631,14 +745,16 @@ class MistyAssistant:
         """Camera mood/posture cue -> a gentle check-in (tier 2) or a smile back."""
         if kind == "HAPPY":
             if self.state == "IDLE" and not self._speaking():
-                self.reactions.react("JOKE")  # smile back, playful arms
+                self.reactions.react("SMILE_BACK")
             return None
         text = self.CHECK_IN_TEXT.get(kind)
         if text is None:
             return None
+        activity.record(IN, "camera", "Looks upset" if kind == "UPSET" else "Lying still for a while",
+                        "A guess from the camera, not a fact.")
         added = self.timeline.add("Check on you", kind="WELLBEING_CHECK", duration_minutes=1,
                                   payload={"type": "CHECK_IN", "text": text, "cue": kind})
-        self._notify(f"Camera: {'looks upset' if kind == 'UPSET' else 'lying still for a while'} - Misty is checking in.",
+        self._notify(f"Camera: {'looks upset' if kind == 'UPSET' else 'lying still for a while'} - Aisty is checking in.",
                      "INFO", "SAFETY")
         return added.get("task")
 
@@ -646,7 +762,7 @@ class MistyAssistant:
         return self.state in ("GREETING", "LISTENING") or self._speaking()
 
     def patrol_allowed(self):
-        """Patrol mode roams only while Misty rests (purple), idle, healthy and off its charger."""
+        """Patrol mode roams only while Aisty rests (purple), idle, healthy and off its charger."""
         return self.patrol_waiting_for() is None
 
     def patrol_waiting_for(self):
@@ -658,22 +774,22 @@ class MistyAssistant:
         # Awake (blue) no longer blocks roaming for 10 minutes: only right after talking.
         quiet = self._mono() - self._last_activity
         if self.is_awake() and quiet < PATROL_AFTER_TALK_S:
-            return f"Misty just talked with someone (wanders again in {round(PATROL_AFTER_TALK_S - quiet)} s)"
+            return f"Aisty just talked with someone (wanders again in {round(PATROL_AFTER_TALK_S - quiet)} s)"
         if any(actuators.WHEELS in (t.get("parts") or []) for t in self.timeline.running()):
-            return "Misty is doing a task that needs its wheels"
+            return "Aisty is doing a task that needs its wheels"
         if self.state not in ("IDLE", "WORKING") or self._speaking():
-            return "Misty is talking or listening"
+            return "Aisty is talking or listening"
         battery = getattr(self, "_battery_cache", None)
         if battery and battery.get("is_charging"):
-            return "Misty is on its charger"
-        # Unknown battery (Misty didn't answer) doesn't block roaming; a known low level does.
+            return "Aisty is on its charger"
+        # Unknown battery (Aisty didn't answer) doesn't block roaming; a known low level does.
         level = battery.get("charge_percent") if battery else None
         if level is not None and level < LOW_BATTERY:
             return f"battery is low ({level}%)"
         return None
 
     def raise_detection(self, detection_type, severity, event_id):
-        """A safety detection becomes a tier-1 timeline task so Misty reacts at once."""
+        """A safety detection becomes a tier-1 timeline task so Aisty reacts at once."""
         kind = DETECTION_KIND.get(detection_type)
         if kind is None or severity not in ("HIGH", "CRITICAL", "MEDIUM"):
             return None
@@ -690,7 +806,7 @@ class MistyAssistant:
         return bool(battery and battery.get("is_charging"))
 
     def _battery(self):
-        live = getattr(getattr(self.pet, "sensors", None), "battery", None)  # pushed by Misty, no request
+        live = getattr(getattr(self.pet, "sensors", None), "battery", None)  # pushed by Aisty, no request
         if isinstance(live, dict) and live.get("charge_percent") is not None and \
                 time.monotonic() - live.get("time", -1e9) <= 120:
             return {"charge_percent": live["charge_percent"], "is_charging": live["is_charging"]}
@@ -722,7 +838,7 @@ class MistyAssistant:
                 if critical else f"My battery is at {level} percent. Please put me on my charger soon.")
         self.timeline.add("Charging reminder", kind="CHARGING", duration_minutes=1,
                           payload={"type": "CHARGING", "text": text})
-        self._notify(f"Battery {level}% - charge Misty.", "CRITICAL" if critical else "WARNING", "ROBOT")
+        self._notify(f"Battery {level}% - charge Aisty.", "CRITICAL" if critical else "WARNING", "ROBOT")
 
     # ------------------------------------------------------------------
     # Helpers

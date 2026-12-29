@@ -16,7 +16,7 @@ class PatrolService:
     _TIME = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
     def __init__(self, repository=None, mode="SIMULATION"):
-        self.logger = setup_logger("MistyCare.Patrol")
+        self.logger = setup_logger("AIstyCARE.Patrol")
         self.repository = repository or PatrolRepository()
         self.mode = str(mode).strip().upper()
         self._lock = RLock()

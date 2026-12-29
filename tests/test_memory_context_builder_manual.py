@@ -1,6 +1,6 @@
 
 """
-MistyCare - Memory Context Builder Manual Test
+AIstyCARE - Memory Context Builder Manual Test
 
 Tests memory context formatting and limits.
 """
@@ -37,7 +37,7 @@ test_memories = [
         "id": 2,
 
         "content": (
-            "The user is developing MistyCare."
+            "The user is developing AIstyCARE."
         ),
 
         "category": "PROJECT"
@@ -104,7 +104,7 @@ assert (
 
 assert (
 
-    "developing MistyCare"
+    "developing AIstyCARE"
 
     in context
 

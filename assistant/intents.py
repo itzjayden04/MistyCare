@@ -1,4 +1,4 @@
-"""Turn what the user said after "Hello Misty" into a task or a control action."""
+"""Turn what the user said after "Hello Aisty" into a task or a control action."""
 
 import re
 from datetime import datetime, timedelta
@@ -64,7 +64,7 @@ def parse(transcript, now_local=None):
                  text):
         return {"action": "CONTROL", "control": "DESCRIBE_SEEN"}
     if (re.search(r"\b(stop|cancel|never mind|nevermind|be quiet|quiet|stop following)\b", text)
-            or re.fullmatch(r"(?:(?:ok |okay )?misty )?(?:stay|wait)(?: there| here)?(?: misty)?(?: please)?", text)):
+            or re.fullmatch(r"(?:(?:ok |okay )?aisty )?(?:stay|wait)(?: there| here)?(?: aisty)?(?: please)?", text)):
         return {"action": "CONTROL", "control": "CANCEL_CURRENT"}
     if re.search(r"\b(what are you doing|what('s| is) next|my schedule|what('s| is) on|your plan|task list)\b", text):
         return {"action": "CONTROL", "control": "DESCRIBE_PLAN"}

@@ -1,5 +1,5 @@
 """
-MistyCare - Monitoring Package Verification
+AIstyCARE - Monitoring Package Verification
 """
 
 from monitoring import (
@@ -15,7 +15,7 @@ from monitoring import (
 # TEST 1 - PACKAGE IMPORTS
 # ==========================================
 
-logger = setup_logger("MistyCare.PackageTest")
+logger = setup_logger("AIstyCARE.PackageTest")
 
 logger.info("Monitoring package imports successful.")
 

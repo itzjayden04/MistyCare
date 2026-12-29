@@ -1,6 +1,6 @@
 
 """
-MistyCare - Gemini Client Manual Test
+AIstyCARE - Gemini Client Manual Test
 
 Tests Gemini client initialization,
 response generation, status and shutdown.
@@ -91,7 +91,7 @@ print(
 result = gemini.generate_response(
 
     "Reply with exactly this sentence: "
-    "MistyCare Gemini connection successful."
+    "AIstyCARE Gemini connection successful."
 
 )
 

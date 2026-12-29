@@ -1,6 +1,6 @@
 
 """
-MistyCare - Memory Orchestration Service
+AIstyCARE - Memory Orchestration Service
 
 Coordinates memory retrieval and context assembly.
 """

@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - SPEECH-TO-TEXT
+# AISTYCARE - SPEECH-TO-TEXT
 # Roadmap 7.1
 # ==========================================
 
@@ -39,7 +39,7 @@ class SpeechToTextService:
             min_confidence: average word confidence below which a
                 transcript is reported as LOW_CONFIDENCE.
         """
-        self.logger = setup_logger("MistyCare.SpeechToText")
+        self.logger = setup_logger("AIstyCARE.SpeechToText")
         if (
             not isinstance(min_confidence, (int, float))
             or isinstance(min_confidence, bool)

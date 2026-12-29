@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - TEXT-TO-SPEECH OUTPUT
+# AISTYCARE - TEXT-TO-SPEECH OUTPUT
 # Roadmap 7.2
 # ==========================================
 
@@ -8,12 +8,13 @@
 import threading
 import time
 
+from assistant.identity import spoken
 from monitoring.error_handler import handle_error
 from monitoring.logger import setup_logger
 
 
 class SpeechOutputService:
-    """Send validated text to Misty's native speech capability.
+    """Send validated text to Aisty's native speech capability.
 
     In development this routes to ``MistySimulation.speak``. A hardware
     implementation can use the same RobotInterface contract when authorized.
@@ -30,7 +31,7 @@ class SpeechOutputService:
     LIMITS = {"speech_rate": (0.5, 2.0), "pitch": (0.5, 2.0), "volume": (0, 100)}
 
     def __init__(self, robot=None, clock=None):
-        self.logger = setup_logger("MistyCare.SpeechOutput")
+        self.logger = setup_logger("AIstyCARE.SpeechOutput")
         self.robot = robot
         self.initialized = callable(getattr(robot, "speak", None))
         self._clock = clock or time.monotonic
@@ -68,7 +69,7 @@ class SpeechOutputService:
         if not isinstance(text, str) or not text.strip():
             return {"success": False, "error": "Speech text must be a non-empty string."}
 
-        normalized_text = " ".join(text.split())
+        normalized_text = " ".join(spoken(text).split())
         if len(normalized_text) > self.MAX_TEXT_LENGTH:
             return {"success": False, "error": "Speech text exceeds the configured length limit."}
 

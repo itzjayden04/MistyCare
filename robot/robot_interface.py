@@ -1,5 +1,5 @@
 """
-MistyCare - Robot Interface
+AIstyCARE - Robot Interface
 
 Defines the standardized interface for robot operations.
 Both simulation and real robot implementations
@@ -16,7 +16,7 @@ from abc import ABC, abstractmethod
 class RobotInterface(ABC):
 
     """
-    Abstract interface for MistyCare robot operations.
+    Abstract interface for AIstyCARE robot operations.
 
     All robot implementations must provide
     the required methods defined here.
@@ -104,6 +104,19 @@ class RobotInterface(ABC):
 
     def set_expression(self, expression: str) -> bool:
         """Set a named face expression when the backend supports it."""
+        return False
+
+    # Misty's own built-in actions, images and sounds (names in robot/builtins.py).
+    def play_action(self, name: str) -> bool:
+        """Start a built-in action (face, light, head and arms) when the backend has it."""
+        return False
+
+    def show_image(self, name: str) -> bool:
+        """Show a built-in image on the face screen when the backend has it."""
+        return False
+
+    def play_sound(self, name: str) -> bool:
+        """Play a built-in sound when the backend has it."""
         return False
 
     # --------------------------------------

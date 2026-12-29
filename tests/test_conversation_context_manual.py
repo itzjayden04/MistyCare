@@ -1,6 +1,6 @@
 
 """
-MistyCare - Conversation Context Manual Test
+AIstyCARE - Conversation Context Manual Test
 
 Tests conversation history and persistent
 memory context preparation.

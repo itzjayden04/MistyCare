@@ -1,10 +1,10 @@
-# MistyCare Development Roadmap
+# AIstyCARE Development Roadmap
 
-**Project:** MistyCare: An AI-Powered Emotional Companion and Safety Surveillance System Using an LLM-Integrated Social Robot.
+**Project:** AIstyCARE (called MistyCare until 2026-12-30): An AI-Powered Emotional Companion and Safety Surveillance System Using an LLM-Integrated Social Robot.
 
-This file is the **single source of truth** for MistyCare development status. The Windows PC hosts the intelligence and backend (AI, memory, processing, orchestration, monitoring). Misty 2 is the physical interaction platform. Development stays in **simulation mode** until real-robot work is explicitly authorized.
+This file is the **single source of truth** for AIstyCARE development status. The Windows PC hosts the intelligence and backend (AI, memory, processing, orchestration, monitoring). Misty 2 is the physical interaction platform. Development stays in **simulation mode** until real-robot work is explicitly authorized.
 
-Last audited: **2026-12-01**.
+Last audited: **2026-12-01**. Entries before 2026-12-30 keep the old names (MistyCare, Misty, "Hello Misty"); the robot is now **Aisty** and the wake phrase is **"Hello Aisty"**. The hardware is still a Misty II.
 
 ---
 
@@ -408,3 +408,22 @@ The sequence is the intended order, not a strict dependency graph. 🔷 items mo
 | S12 | Tracks never turned next to furniture | ✅ offline | Live check 2026-12-09: front-right 0.06-0.11 m, wall 0.27 m behind. Turning in place needed 0.25 m in front and reversing 0.4 m behind, so every wheel command was refused. Turning in place now only needs 5 cm (it doesn't move Misty forward); reversing needs 25 cm. |
 | S13 | Escape the free way instead of stopping | ✅ offline | `PetBehaviour.escape()`: when close to something (patrol, bumpers) Misty checks the room front, back, left and right and moves the free way: on if the front is open, turn to the open side, reverse a little then turn, or any turn that works; it only waits when nothing is free. After a bump patrol carries on after 10 s instead of 60 s. |
 | S14 | Keep listening, keep the light on | ✅ offline | Misty switches its own recording light off after each clip and the clip download left gaps. The colour is now put back when each clip stops, and the next clip starts straight away while the last one downloads in the background, so the light stays blue/purple and listening is continuous. |
+
+---
+
+## Owner request 2026-12-30: AIstyCARE
+
+| # | Request | Status | What was built |
+| --- | --- | --- | --- |
+| N1 | Name and logo | ✅ offline, ⏳ wake phrase on robot | AIstyCARE / Aisty everywhere a person sees or hears it; UTeM and FAIX logos. "Aisty" is not in the offline speech model, so `assistant/identity.py` accepts what the model writes instead ("ice tea", "icy", "eyes the", "i see" ...). All 36 synthetic "Hello Aisty" clips matched and none of 45 ordinary phrases did; the variants were chosen from those same clips, so real voices through the robot's microphone still need checking. Internal names (class names, `MISTYCARE_*` settings, `data/mistycare.db`, the folder and GitHub repository) are unchanged. |
+| N2 | Navy theme | ✅ browser | `backend/static/dashboard.css`. |
+| N3 | Navigation as stems and leaves | ✅ browser | 7 stems (Home, Live, Daily care, Companion, Safety, Robot, System), 23 leaves, sections as tabs. |
+| N4 | Input & Output panel | ✅ offline / browser | `monitoring/activity.py`: every robot command, sensor message, request, AI step and dashboard action, live. In memory only, administrator token only. Speech before the wake phrase shows only as "heard talking", never the words. |
+| N5 | One section per feature | ✅ browser | The long "Body, lights and reactions" panel is now seven panels. |
+| N6 | Thinking process | ✅ offline, ⏳ real DeepSeek | Every step from request to action, plus the reasoning text DeepSeek returns (`reasoning_content`), never stored. Switch for faster answers without it. Tested with a stand-in AI, not yet with the live service. |
+| N7 | Homecare features | ✅ offline, ⏳ on robot | `homecare/`: water goal and reminders, daily check-in (mood, sleep, pain, water), readings (blood pressure, temperature, sugar, pulse, oxygen, weight), meals, guided stretch / arms / breathing with movement, three brain games, shopping and to-do lists, family messages both ways, morning briefing, evening summary, emergency card, 7-day charts. Routines are off until switched on and respect quiet hours. No diagnosis; Aisty never calls anyone. Kept 180 days; finished notes 30 days. |
+| N8 | Everything working | ✅ offline | 55 offline tests pass (`python -m tests.run_all_tests`, now run four at a time); new: `tests/test_homecare_manual.py`, `tests/test_live_activity_manual.py`. Main dashboard controls exercised in a browser against the simulation. |
+| N9 | 3D and motion | ✅ browser | `backend/static/aisty3d.js`: live 3D Aisty that mirrors the face, light, head, arms and wheels commands. No library or download. |
+| N10 | Use Misty's built-in actions, images and sounds | ✅ offline / browser, ⏳ on robot | `robot/builtins.py`: the 29 actions, 29 images and 29 sounds in the owner's picture, plus the built-in "sad" action; names read from the robot itself. They start by themselves in fitting moments (`BUILTIN` in `assistant/reactions.py`: hi, think, oops, surprise, cute, hug, party, concerned, sad, sleep), the AI can choose 13 friendly ones, and all are buttons under Robot, Actions & sounds. AIstyCARE's own gestures remain only where none fits or as the fallback. The status light is put back after each action, Aisty stays still while listening, alerts keep the red light. Actions can be edited on the robot, so a script with any driving command is refused. Test: `tests/test_builtins_manual.py`. |
+
+"Stop Aisty" in the toolbar now also ends a running exercise, game or task. Simulation mode now runs typed requests and tasks (without a microphone).

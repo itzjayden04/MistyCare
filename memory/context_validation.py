@@ -1,6 +1,6 @@
 
 """
-MistyCare - Context Payload Validation
+AIstyCARE - Context Payload Validation
 
 Validates unified conversation context payloads
 before future AI integration.

@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - SMART REMINDER SYSTEM TEST
+# AISTYCARE - SMART REMINDER SYSTEM TEST
 # Roadmap 5.1 - 5.7
 # ==========================================
 #

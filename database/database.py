@@ -1,6 +1,6 @@
 
 """
-MistyCare - Database Infrastructure
+AIstyCARE - Database Infrastructure
 
 Provides:
 - SQLAlchemy database engine
@@ -24,7 +24,7 @@ from config import Config
 # LOGGER
 # ==========================================
 
-logger = setup_logger("MistyCare.Database")
+logger = setup_logger("AIstyCARE.Database")
 
 
 # ==========================================

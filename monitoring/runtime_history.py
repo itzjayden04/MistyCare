@@ -12,7 +12,7 @@ class RuntimeHistoryService:
     """Record application starts and clean shutdowns for aggregate reporting."""
 
     def __init__(self, repository=None):
-        self.logger = setup_logger("MistyCare.RuntimeHistory")
+        self.logger = setup_logger("AIstyCARE.RuntimeHistory")
         self.repository = repository or RuntimeSessionRepository()
         self.run_id = uuid.uuid4().hex
         self.started = False

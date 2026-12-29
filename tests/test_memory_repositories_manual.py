@@ -1,6 +1,6 @@
 
 """
-MistyCare - Specialized Memory Repository Test
+AIstyCARE - Specialized Memory Repository Test
 
 Tests:
 1. Conversation creation
@@ -26,7 +26,7 @@ from memory import (
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.MemoryRepositoryTest")
+logger = setup_logger("AIstyCARE.MemoryRepositoryTest")
 
 
 # ==========================================
@@ -45,7 +45,7 @@ memory_repository = MemoryRepository()
 print("\n========== CONVERSATION CREATION ==========")
 
 conversation_id = conversation_repository.create_conversation(
-    title="MistyCare Repository Test"
+    title="AIstyCARE Repository Test"
 )
 
 assert conversation_id is not None
@@ -68,7 +68,7 @@ user_message_id = conversation_repository.add_message(
 
     "USER",
 
-    "Hello MistyCare."
+    "Hello AIstyCARE."
 
 )
 
@@ -120,7 +120,7 @@ conversation = conversation_repository.get_conversation(
 
 assert conversation is not None
 
-assert conversation["title"] == "MistyCare Repository Test"
+assert conversation["title"] == "AIstyCARE Repository Test"
 
 print("Conversation retrieved successfully.")
 

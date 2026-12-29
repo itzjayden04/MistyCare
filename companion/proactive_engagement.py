@@ -18,7 +18,7 @@ class ProactiveEngagementService:
     TIME_PATTERN = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
     def __init__(self, speech_output=None, repository=None, mode="SIMULATION", clock=None):
-        self.logger = setup_logger("MistyCare.ProactiveEngagement")
+        self.logger = setup_logger("AIstyCARE.ProactiveEngagement")
         self.speech_output = speech_output
         self.repository = repository or ProactiveEngagementRepository()
         self.mode = str(mode).strip().upper()

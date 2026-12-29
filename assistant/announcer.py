@@ -1,9 +1,9 @@
-"""Misty says important status out loud (owner request 2026-12-07, item 3).
+"""Aisty says important status out loud (owner request 2026-12-07, item 3).
 
 Notifications can carry a ``speak`` sentence and a reaction ``moment``. The
 announcer plays them one at a time on a background thread, waits until
-Misty is not already talking, and drops repeats of the same sentence within
-a short window so Misty does not nag.
+Aisty is not already talking, and drops repeats of the same sentence within
+a short window so Aisty does not nag.
 """
 
 import queue

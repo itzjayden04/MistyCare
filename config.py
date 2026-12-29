@@ -1,6 +1,6 @@
 
 """
-MistyCare - Central Configuration Management
+AIstyCARE - Central Configuration Management
 
 Loads application settings from the .env file.
 """
@@ -56,8 +56,10 @@ class Config:
 
     APP_NAME = os.getenv(
         "APP_NAME",
-        "MistyCare"
+        "AIstyCARE"
     )
+    if APP_NAME.strip().lower() == "mistycare":  # .env files written before the 2026-12-30 rename
+        APP_NAME = "AIstyCARE"
 
     APP_ENV = os.getenv(
         "APP_ENV",
@@ -84,7 +86,7 @@ class Config:
         "127.0.0.1"
     )
 
-    # Safety cap for real-robot driving, as a percent of Misty's top speed.
+    # Safety cap for real-robot driving, as a percent of Aisty's top speed.
     MISTY_MAX_SPEED_PERCENT = float(os.getenv("MISTY_MAX_SPEED_PERCENT", "20"))
 
     MISTY_PORT = int(
@@ -125,9 +127,9 @@ class Config:
     RETENTION_EVERYDAY_DAYS = int(os.getenv("RETENTION_EVERYDAY_DAYS", "30"))
 
     # DeepSeek may choose safe, pre-defined moves (wheels only after a clear distance reading).
-    # Patrol mode (2026-12-08): the one switch for everything Misty does with its wheels
+    # Patrol mode (2026-12-08): the one switch for everything Aisty does with its wheels
     # by itself (roaming, DeepSeek-chosen moves, turning to a caller). Off at start-up so
-    # Misty never drives off a table; switch it on in the dashboard once it is on the floor.
+    # Aisty never drives off a table; switch it on in the dashboard once it is on the floor.
     # (AUTONOMOUS_MOVEMENT is the older name and still works.)
     PATROL_MODE = os.getenv("PATROL_MODE", os.getenv("AUTONOMOUS_MOVEMENT", "false")).strip().lower() == "true"
     AUTONOMOUS_MOVEMENT = PATROL_MODE
@@ -136,10 +138,10 @@ class Config:
 
     # Pet-like behaviour (2026-12-08): turn to the voice, look at faces, come/follow/handshake.
     PET_BEHAVIOUR = os.getenv("PET_BEHAVIOUR", "true").strip().lower() != "false"
-    # Owner request 2026-12-08: every Misty sensor always on, including the camera
-    # (face recognition starts with MistyCare; it can still be switched off in Faces).
+    # Owner request 2026-12-08: every Aisty sensor always on, including the camera
+    # (face recognition starts with AIstyCARE; it can still be switched off in Faces).
     FACE_RECOGNITION_AT_START = os.getenv("FACE_RECOGNITION_AT_START", "true").strip().lower() != "false"
-    # Misty's on-board object detector (person, chair, cup, cat, ...), always on (2026-12-09).
+    # Aisty's on-board object detector (person, chair, cup, cat, ...), always on (2026-12-09).
     OBJECT_DETECTION = os.getenv("OBJECT_DETECTION", "true").strip().lower() != "false"
     # Camera safety and mood (falls, lying still, mood) - offline models in models/vision.
     VISION_ENABLED = os.getenv("VISION_ENABLED", "true").strip().lower() != "false"
@@ -151,7 +153,7 @@ class Config:
     DOA_LEFT_IS_POSITIVE = os.getenv("DOA_LEFT_IS_POSITIVE", "true").strip().lower() != "false"
     FACE_LEFT_IS_POSITIVE = os.getenv("FACE_LEFT_IS_POSITIVE", "true").strip().lower() != "false"
 
-    # Always-on "Hello Misty" assistant (real robot only).
+    # Always-on "Hello Aisty" assistant (real robot only).
     ASSISTANT_ENABLED = os.getenv("ASSISTANT_ENABLED", "true").strip().lower() != "false"
 
     # Optional offline Vosk model directory; no cloud speech fallback is used.

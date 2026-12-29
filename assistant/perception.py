@@ -1,28 +1,28 @@
 # ==========================================
-# MISTYCARE - PERCEPTION: ONE PICTURE OF THE WORLD FROM ALL SENSORS
+# AISTYCARE - PERCEPTION: ONE PICTURE OF THE WORLD FROM ALL SENSORS
 # Owner request 2026-12-09: "smart handling of sensory information and
-# reaction / further action"; "Misty can recognise things with the camera".
+# reaction / further action"; "Aisty can recognise things with the camera".
 # ==========================================
 
-"""Puts everything Misty senses together and decides what to do about it.
+"""Puts everything Aisty senses together and decides what to do about it.
 
 Inputs (all always on):
-- faces (who is there) and Misty's on-board object detector (what is there:
+- faces (who is there) and Aisty's on-board object detector (what is there:
   person, chair, cup, cat, ... in real time, no pictures over Wi-Fi),
 - the camera checks (posture, mood) from VisionService,
 - distance and drop-off sensors, hazard state, touch, bumpers, battery.
 
 Outputs:
-- ``snapshot()`` / ``describe()``: what Misty perceives now (dashboard, "what do you see?"),
-- ``context()``: the same facts plus Misty's abilities for DeepSeek, so the AI
+- ``snapshot()`` / ``describe()``: what Aisty perceives now (dashboard, "what do you see?"),
+- ``context()``: the same facts plus Aisty's abilities for DeepSeek, so the AI
   never says "I have no camera" or "I have no patrol mode",
 - ``step()``: reactions with cool-downs, like a pet would:
-  * someone Misty knows appears -> greets them by name (once per 30 min),
-  * a person appears while Misty roams -> stops wandering and looks at them,
+  * someone Aisty knows appears -> greets them by name (once per 30 min),
+  * a person appears while Aisty roams -> stops wandering and looks at them,
   * a cat or dog appears -> says hello to it (once per 10 min),
-  * Misty's own safety system stops the wheels -> says what happened,
+  * Aisty's own safety system stops the wheels -> says what happened,
   * a lot of touching while resting -> happy face.
-  Nothing is spoken while Misty is talking, listening or doing a task.
+  Nothing is spoken while Aisty is talking, listening or doing a task.
 """
 
 import threading
@@ -31,7 +31,7 @@ import time
 from monitoring.error_handler import handle_error
 from monitoring.logger import setup_logger
 
-logger = setup_logger("MistyCare.Perception")
+logger = setup_logger("AIstyCARE.Perception")
 
 GREET_KNOWN_S = 30 * 60
 PERSON_LOOK_S = 120
@@ -39,7 +39,7 @@ ANIMAL_S = 10 * 60
 HAZARD_SAY_S = 60
 ANIMALS = ("cat", "dog", "bird", "horse", "sheep", "cow")
 ABILITIES = (
-    "You are Misty, a real home robot, and these are your real abilities: a camera that recognises "
+    "You are Aisty, a real home robot, and these are your real abilities: a camera that recognises "
     "faces and everyday objects (people, chairs, cups, pets, ...) in real time and checks for falls; "
     "distance and drop-off sensors all around; touch sensors on your head and chin; bumpers; a "
     "microphone array that hears which direction a voice comes from; wheels, a head and two arms. "
@@ -69,11 +69,11 @@ class PerceptionService:
         self._said = {}            # cool-down key -> time
         self._person_gone_since = None
         self._hazard_stopped = False
-        self.events = []           # what Misty noticed and did, newest last
+        self.events = []           # what Aisty noticed and did, newest last
         self.enabled = True
 
     # ------------------------------------------------------------------
-    # What Misty perceives
+    # What Aisty perceives
     # ------------------------------------------------------------------
 
     def _call(self, name, *args, default=None):
@@ -236,7 +236,7 @@ class PerceptionService:
                 done.append("animal")
                 break
 
-        # Misty's own safety system stopped the wheels.
+        # Aisty's own safety system stopped the wheels.
         hazard = getattr(self.sensors, "hazard", None)
         stopped = bool(hazard and hazard.get("drive_stopped") and now - hazard.get("time", -1e9) <= 5)
         if stopped and not self._hazard_stopped:

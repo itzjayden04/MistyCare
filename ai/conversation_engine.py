@@ -1,6 +1,6 @@
 
 # ==========================================
-# MISTYCARE - AI CONVERSATION ENGINE
+# AISTYCARE - AI CONVERSATION ENGINE
 # Section 9.2.1 - Conversation Engine Foundation
 # ==========================================
 
@@ -9,6 +9,7 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 
+from monitoring.activity import activity
 from monitoring.logger import setup_logger
 from monitoring.error_handler import handle_error
 from ai.request_builder import AIRequestBuilder
@@ -18,7 +19,7 @@ from ai.system_prompt import SystemPromptManager
 
 class ConversationEngine:
     """
-    Central orchestration component for MistyCare's
+    Central orchestration component for AIstyCARE's
     AI conversational intelligence.
 
     Responsibilities:
@@ -64,7 +65,7 @@ class ConversationEngine:
             memory_service: Persistent memory service.
         """
 
-        self.logger = setup_logger("MistyCare.ConversationEngine")
+        self.logger = setup_logger("AIstyCARE.ConversationEngine")
 
         self.ai_client = ai_client
         self.context_pipeline = context_pipeline
@@ -393,7 +394,10 @@ class ConversationEngine:
         reaches an initialized engine is recorded in the turn diagnostics.
         """
         started = time.monotonic()
-        result = self._process_message(current_message, conversation_id, self_reported_cue)
+        with activity.thinking("Chat message", current_message, source="chat"):
+            result = self._process_message(current_message, conversation_id, self_reported_cue)
+            if isinstance(result, dict):
+                activity.result(result.get("response") or result.get("error"))
         if self.initialized and isinstance(result, dict):
             self._record_turn(
                 started,
@@ -490,11 +494,15 @@ class ConversationEngine:
             situation = self._situational_context()
             if situation is not None:
                 context_result["situational_context"] = situation
+                activity.step("Situation", f"It is {situation['weekday']} {situation['part_of_day']}, "
+                                           f"{situation['local_time']}.")
             if self.action_guidance_provider is not None:
                 try:
                     guidance = self.action_guidance_provider()
                     if guidance:
                         context_result["action_guidance"] = guidance
+                        activity.step("Body and senses", "Told the AI what I can do and what I sense right now.",
+                                      detail=guidance)
                 except Exception:
                     pass
 
@@ -530,6 +538,13 @@ class ConversationEngine:
                     "error": "AI request could not be built."
                 }
 
+            summary = self._context_summary(request_result)
+            used = [name for key, name in (("memory_context_included", "saved memories"),
+                                           ("communication_style_included", "your communication style"),
+                                           ("topic_preferences_included", "your topics")) if summary.get(key)]
+            activity.step("Memory", f"Looked back at {summary.get('history_count') or 0} earlier messages"
+                                    + (f" and used {', '.join(used)}." if used else "."))
+
             # Persist the user turn only after context validation succeeds, so it
             # is not duplicated in the context used for this request.
             self.memory_service.store_message(
@@ -538,10 +553,30 @@ class ConversationEngine:
                 content=current_message
             )
 
+            asked_at = time.monotonic()
+            activity.step("AI request", f"Sent {request_result['request']['message_count']} messages to the AI.")
             provider_result, provider_attempts = self._request_provider_with_recovery(
                 request_result["request"]["messages"]
             )
+            answer = provider_result if isinstance(provider_result, dict) else {}
+            if answer.get("reasoning"):
+                activity.step("AI reasoning", "The AI's own thinking before it answered.",
+                              detail=answer["reasoning"], kind="reasoning")
+            tokens = (answer.get("usage") or {}).get("total_tokens") if isinstance(answer.get("usage"), dict) else None
+            activity.step("AI answer", (f"{answer.get('model') or 'The AI'} answered" if answer.get("success") is True
+                                        else "The AI did not answer")
+                          + f" in {time.monotonic() - asked_at:.1f} s"
+                          + (f" using {tokens} tokens" if tokens else "")
+                          + (f" after {provider_attempts} tries" if provider_attempts > 1 else "") + ".",
+                          ok=answer.get("success") is True)
             processed = self.response_processor.process(provider_result)
+            activity.step("Answer check", (
+                "Safe to use" + (f"; adjusted: {', '.join(n.replace('_', ' ') for n in processed['notes'])}"
+                                 if processed.get("notes") else "") + "."
+            ) if processed.get("success") is True else f"Not used: {str(processed.get('reason')).replace('_', ' ')}.",
+                ok=processed.get("success") is True)
+            if processed.get("action"):
+                activity.step("AI chose a move", str(processed["action"]).replace("_", " "))
             if processed.get("success") is not True:
                 retryable = (
                     processed.get("reason") == "provider_failure"

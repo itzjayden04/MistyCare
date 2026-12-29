@@ -1,6 +1,6 @@
 
 """
-MistyCare - Gemini AI Client
+AIstyCARE - Gemini AI Client
 
 Provides a dedicated client for communicating
 with Google's Gemini Developer API.

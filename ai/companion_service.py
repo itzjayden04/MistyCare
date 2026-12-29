@@ -1,4 +1,4 @@
-"""User-facing companion interactions built on MistyCare's existing engine."""
+"""User-facing companion interactions built on AIstyCARE's existing engine."""
 
 from datetime import datetime, timezone
 import json
@@ -17,7 +17,7 @@ class CompanionInteractionService:
     }
 
     def __init__(self, conversation_engine=None, memory_service=None, speech_output=None):
-        self.logger = setup_logger("MistyCare.CompanionInteraction")
+        self.logger = setup_logger("AIstyCARE.CompanionInteraction")
         self.conversation_engine = conversation_engine
         self.memory_service = memory_service
         self.speech_output = speech_output

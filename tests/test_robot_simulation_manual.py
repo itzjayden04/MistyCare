@@ -1,12 +1,12 @@
 """
-MistyCare - Robot Simulation Test
+AIstyCARE - Robot Simulation Test
 """
 
 from robot.simulation import MistySimulation
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.RobotSimulationTest")
+logger = setup_logger("AIstyCARE.RobotSimulationTest")
 
 
 # ==========================================
@@ -74,7 +74,7 @@ print("Movement status:", robot.get_status())
 print("\n========== SPEECH TEST ==========")
 
 speech_result = robot.speak(
-    "Hello! I am MistyCare running in simulation mode."
+    "Hello! I am AIstyCARE running in simulation mode."
 )
 
 print("Speech result:", speech_result)

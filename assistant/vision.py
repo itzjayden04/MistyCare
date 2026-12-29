@@ -1,20 +1,20 @@
 # ==========================================
-# MISTYCARE - CAMERA SAFETY AND MOOD (always on)
+# AISTYCARE - CAMERA SAFETY AND MOOD (always on)
 # Owner request 2026-12-07/08: "Camera can do face recognition (unknown person
 # + sentiment) and safety detection (fall / unwell / ...)"; approved 2026-12-08.
 # ==========================================
 
-"""Look at Misty's camera every 1-2 seconds (a picture takes ~1.7 s on the
+"""Look at Aisty's camera every 1-2 seconds (a picture takes ~1.7 s on the
 owner's robot) and spot falls, long lying still and the person's mood.
 
 Pipeline (all on this computer, offline):
-- Misty's RGB camera -> one JPEG in memory (``robot.take_picture``);
+- Aisty's RGB camera -> one JPEG in memory (``robot.take_picture``);
 - MediaPipe pose (``pose_landmarker_lite.task``) -> torso angle and height;
 - MediaPipe face detector (``blaze_face_short_range.tflite``) -> face box;
 - FER+ (``emotion-ferplus-8.onnx``, onnxruntime) -> 8 emotion scores.
 
 Rules:
-- Fall: the existing temporal ``FallDetector`` runs on the pose history. Misty's
+- Fall: the existing temporal ``FallDetector`` runs on the pose history. Aisty's
   camera gives about one frame a second, so a second rule also counts a fall
   when someone seen upright is, within 20 s, lying clearly lower in the
   picture for 8 s or more.
@@ -22,10 +22,10 @@ Rules:
 - Lying still for 2 minutes (no fall seen): a gentle check, not an alarm.
 - Mood: sad, fearful or pained-looking faces in most of the last 5 frames
   -> a gentle wellbeing check (at most every 30 minutes); a clearly happy
-  face -> Misty smiles back (at most every 10 minutes).
+  face -> Aisty smiles back (at most every 10 minutes).
 
 Privacy: images are never saved or sent anywhere; only labels and times are
-kept, in memory. Fire and smoke by camera are not attempted (Misty's
+kept, in memory. Fire and smoke by camera are not attempted (Aisty's
 microphone listens for smoke alarms instead).
 """
 
@@ -39,7 +39,7 @@ from monitoring.error_handler import handle_error
 from monitoring.logger import setup_logger
 from surveillance.fall_detector import FallDetector
 
-logger = setup_logger("MistyCare.Vision")
+logger = setup_logger("AIstyCARE.Vision")
 
 EMOTIONS = ("neutral", "happy", "surprise", "sad", "anger", "disgust", "fear", "contempt")
 UPSET = {"sad", "fear", "disgust"}
@@ -148,7 +148,7 @@ class VisionService:
     # ------------------------------------------------------------------
     def start(self):
         if not self.enabled or not callable(getattr(self.robot, "take_picture", None)):
-            return {"success": False, "error": "Camera analysis needs the real Misty."}
+            return {"success": False, "error": "Camera analysis needs the real Aisty."}
         if self._thread is not None and self._thread.is_alive():
             return {"success": True}
         self._stop.clear()
@@ -185,9 +185,9 @@ class VisionService:
         """Take one picture and analyse it."""
         if self._clock() < self._backoff_until:
             return None
-        jpeg = self.robot.take_picture(width=320, height=240)  # enough for pose/faces at 1-3 m, far lighter for Misty
+        jpeg = self.robot.take_picture(width=320, height=240)  # enough for pose/faces at 1-3 m, far lighter for Aisty
         if not jpeg:
-            self.error = "No picture from Misty's camera."
+            self.error = "No picture from Aisty's camera."
             self._failures += 1
             # Don't hammer a busy robot: 10 s pause, 60 s after 5 failures in a row.
             self._backoff_until = self._clock() + (60 if self._failures >= 5 else 10)
@@ -245,7 +245,7 @@ class VisionService:
         dropped = bool(self.poses) and self.poses[-1]["torso_y"] - self._upright_y >= SLOW_FALL_DROP
         if not confidence and self._last_upright is not None and lying_for >= SLOW_FALL_LYING_S \
                 and self._lying_since - self._last_upright <= SLOW_FALL_WINDOW_S and dropped:
-            # upright, then lying lower down for 8 s+ (Misty's camera gives ~1 frame/s,
+            # upright, then lying lower down for 8 s+ (Aisty's camera gives ~1 frame/s,
             # too slow for the descent-speed rule alone)
             confidence = 0.75
         if not confidence:

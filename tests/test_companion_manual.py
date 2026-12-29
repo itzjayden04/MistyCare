@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - COMPANION & INTERACTION TEST
+# AISTYCARE - COMPANION & INTERACTION TEST
 # Roadmap 4.1 - 4.10
 # ==========================================
 #
@@ -81,7 +81,7 @@ def run_tests():
         # ------------------------------------------
         print("[4.1] Conversational chat...")
         provider.reply = "**Hello** Ali! How was your day?"
-        result = companion.chat("Hi Misty, I'm Ali.", speak_response=True)
+        result = companion.chat("Hi Aisty, I'm Ali.", speak_response=True)
         conversations.append(result["conversation_id"])
         assert result["success"] and result["speech"]["success"]
         assert result["speech"]["characters"] == len("Hello Ali! How was your day?")  # Markdown-free

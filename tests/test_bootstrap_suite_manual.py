@@ -1,6 +1,6 @@
 
 """
-MistyCare - Bootstrap Verification Suite
+AIstyCARE - Bootstrap Verification Suite
 
 Runs the application bootstrap tests
 in separate Python processes.
@@ -12,7 +12,7 @@ import sys
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.BootstrapSuite")
+logger = setup_logger("AIstyCARE.BootstrapSuite")
 
 
 # ==========================================
@@ -35,7 +35,7 @@ TEST_MODULES = [
 # RUN TESTS
 # ==========================================
 
-print("\n========== MISTYCARE BOOTSTRAP TEST SUITE ==========")
+print("\n========== AISTYCARE BOOTSTRAP TEST SUITE ==========")
 
 failed_tests = []
 

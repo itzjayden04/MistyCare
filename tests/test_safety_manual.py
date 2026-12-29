@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - SAFETY & SECURITY SENTINEL TEST
+# AISTYCARE - SAFETY & SECURITY SENTINEL TEST
 # Roadmap 3.1 - 3.14
 # ==========================================
 #

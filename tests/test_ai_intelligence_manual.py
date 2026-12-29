@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - AI INTELLIGENCE EXPANSION TEST
+# AISTYCARE - AI INTELLIGENCE EXPANSION TEST
 # Roadmap 2.8
 # ==========================================
 #

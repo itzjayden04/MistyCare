@@ -1,6 +1,6 @@
 
 """
-MistyCare - Context Validation Manual Test
+AIstyCARE - Context Validation Manual Test
 
 Tests validation of unified context payloads.
 """

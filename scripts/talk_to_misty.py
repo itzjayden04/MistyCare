@@ -1,26 +1,26 @@
-"""Push-to-talk conversation with the real Misty (roadmap 7.3 + 8.6).
+"""Push-to-talk conversation with the real Aisty (roadmap 7.3 + 8.6).
 
     python scripts/talk_to_misty.py            # 6 seconds of listening per turn
     python scripts/talk_to_misty.py 8          # listen for 8 seconds
-    python scripts/talk_to_misty.py --wake     # hands-free: say "Hello Misty"
+    python scripts/talk_to_misty.py --wake     # hands-free: say "Hello Aisty"
 
-Wake mode: while the light is green, say "Hello Misty", wait for "Yes?",
+Wake mode: while the light is green, say "Hello Aisty", wait for "Yes?",
 then ask your question when the light turns blue. Ctrl+C quits. The
 microphone records short clips continuously; clips are deleted, and
 nothing heard before the wake phrase is shown, saved or sent.
 
-Press Enter, speak while Misty's light is blue, and Misty answers aloud.
+Press Enter, speak while Aisty's light is blue, and Aisty answers aloud.
 Type q then Enter to quit. English only. Conversations are saved to your
 database and sent to DeepSeek, like any other chat. Audio is not kept.
 """
 
-import re
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from assistant.identity import is_wake_phrase  # noqa: E402
 from ai import CompanionInteractionService, ConversationEngine, DeepSeekClient  # noqa: E402
 from config import Config  # noqa: E402
 from database import DatabaseManager  # noqa: E402
@@ -42,7 +42,7 @@ def listen_once(robot, pipeline, seconds, conversation_id):
     recording = robot.record_audio(seconds)
     robot.set_led(255, 140, 0)
     if not recording:
-        print(f"  Could not record from Misty (error: {robot.last_error}).")
+        print(f"  Could not record from Aisty (error: {robot.last_error}).")
         return conversation_id, None
     try:
         audio = to_mono_pcm16(recording)
@@ -57,25 +57,17 @@ def listen_once(robot, pipeline, seconds, conversation_id):
     print(f"  You said : {result.get('transcript') or '(nothing heard)'}")
     conversation = result.get("conversation") or {}
     reply = conversation.get("response") or result.get("reply_text")
-    print(f"  Misty    : {reply or '(no reply)'}")
+    print(f"  Aisty    : {reply or '(no reply)'}")
     robot.set_expression("HAPPY" if result.get("outcome") == "RESPONDED" else "NEUTRAL")
     return conversation.get("conversation_id") or conversation_id, result
 
 
-# "Hello Misty" plus the ways the small English model commonly mishears it.
-WAKE_PHRASE = re.compile(
-    r"\b(?:hello|hallo|hullo)\s+(?:misty|misti|mistie|missy|mister|mystery|mist|miss\s+(?:tea|t|the))\b")
 WAKE_WINDOW_SECONDS = 4
 WAKE_REPLY = "Yes?"
 
 
-def is_wake_phrase(transcript):
-    cleaned = re.sub(r"[^a-z ]+", " ", str(transcript or "").lower())
-    return WAKE_PHRASE.search(" ".join(cleaned.split())) is not None
-
-
 def wake_loop(robot, recognizer, speech, pipeline, seconds, sleep=time.sleep, max_windows=None):
-    """Wait for "Hello Misty", then run one conversation turn; repeat."""
+    """Wait for "Hello Aisty", then run one conversation turn; repeat."""
     conversation_id, failures, windows = None, 0, 0
     robot.set_led(0, 60, 0)
     while max_windows is None or windows < max_windows:
@@ -84,7 +76,7 @@ def wake_loop(robot, recognizer, speech, pipeline, seconds, sleep=time.sleep, ma
         if not recording:
             failures += 1
             if failures >= 3:
-                print(f"Stopping: Misty could not record (error: {robot.last_error}).")
+                print(f"Stopping: Aisty could not record (error: {robot.last_error}).")
                 break
             sleep(2)
             continue
@@ -100,11 +92,11 @@ def wake_loop(robot, recognizer, speech, pipeline, seconds, sleep=time.sleep, ma
         spoken = speech.speak(WAKE_REPLY)
         sleep(spoken.get("estimated_duration_seconds", 1.0))
         conversation_id, result = listen_once(robot, pipeline, seconds, conversation_id)
-        # Wait until Misty finishes talking so it does not hear itself.
+        # Wait until Aisty finishes talking so it does not hear itself.
         reply = ((result or {}).get("conversation") or {}).get("speech") or (result or {}).get("speech") or {}
         sleep(reply.get("estimated_duration_seconds", 0) + 1.0)
         robot.set_led(0, 60, 0)
-        print('Waiting for "Hello Misty"...')
+        print('Waiting for "Hello Aisty"...')
     return conversation_id
 
 
@@ -114,7 +106,7 @@ def main():
     seconds = int(numbers[0]) if numbers else 6
     robot = MistyRealRobot(Config.MISTY_IP, Config.MISTY_PORT, Config.MISTY_MAX_SPEED_PERCENT)
     if not robot.connect():
-        raise SystemExit(f"Cannot reach Misty at {Config.MISTY_IP}.")
+        raise SystemExit(f"Cannot reach Aisty at {Config.MISTY_IP}.")
     if not DatabaseManager.initialize():
         raise SystemExit("Database could not be opened.")
     recognizer = SpeechToTextService(Config.SPEECH_MODEL_PATH or None)
@@ -141,7 +133,7 @@ def main():
     conversation_id = None
     try:
         if wake:
-            print('Waiting for "Hello Misty" (green light). Press Ctrl+C to quit.')
+            print('Waiting for "Hello Aisty" (green light). Press Ctrl+C to quit.')
             wake_loop(robot, recognizer, speech, pipeline, seconds)
         while not wake and input("\nPress Enter to talk (q to quit): ").strip().lower() != "q":
             conversation_id, _ = listen_once(robot, pipeline, seconds, conversation_id)

@@ -1,6 +1,6 @@
 
 """
-MistyCare - Memory Retrieval Manual Test
+AIstyCARE - Memory Retrieval Manual Test
 
 Tests keyword-based memory retrieval.
 """
@@ -35,7 +35,7 @@ test_memories = [
 
         "content": (
             "The user is working on the "
-            "MistyCare social robot project."
+            "AIstyCARE social robot project."
         ),
 
         "category": "PROJECT"

@@ -1,6 +1,6 @@
 
 """
-MistyCare - System Monitor
+AIstyCARE - System Monitor
 
 Aggregates health reports from individual modules
 into a centralized system status report.
@@ -11,7 +11,7 @@ from monitoring.logger import setup_logger
 from monitoring.diagnostics import diagnostic_events
 
 
-logger = setup_logger("MistyCare.SystemMonitor")
+logger = setup_logger("AIstyCARE.SystemMonitor")
 
 
 # ==========================================

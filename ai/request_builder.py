@@ -1,6 +1,6 @@
 
 # ==========================================
-# MISTYCARE - AI REQUEST BUILDER
+# AISTYCARE - AI REQUEST BUILDER
 # Section 9.2.3 - Context-to-AI Request Builder
 # ==========================================
 
@@ -12,7 +12,7 @@ from monitoring.error_handler import handle_error
 
 class AIRequestBuilder:
     """
-    Builds structured AI requests for MistyCare.
+    Builds structured AI requests for AIstyCARE.
 
     Responsibilities:
     - Combine system prompt with conversation context.
@@ -63,7 +63,7 @@ class AIRequestBuilder:
     def __init__(self, system_prompt_manager=None):
 
         self.logger = setup_logger(
-            "MistyCare.AIRequestBuilder"
+            "AIstyCARE.AIRequestBuilder"
         )
 
         self.system_prompt_manager = system_prompt_manager
@@ -394,7 +394,7 @@ class AIRequestBuilder:
             ) or ""
             action_guidance = context_payload.get("action_guidance")
             if isinstance(action_guidance, str) and action_guidance.strip():
-                # Movement menu plus what Misty can do and what its sensors report right now.
+                # Movement menu plus what Aisty can do and what its sensors report right now.
                 system_prompt += ("\n\nYOUR ROBOT BODY, ABILITIES AND LIVE SENSORS:\n- "
                                   + action_guidance.strip()[:3500])
 

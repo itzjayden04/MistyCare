@@ -1,6 +1,6 @@
 
 """
-MistyCare - Application Lifecycle Test
+AIstyCARE - Application Lifecycle Test
 
 Tests the complete application lifecycle,
 including robot initialization, simulation
@@ -11,7 +11,7 @@ from main import MistyCareApplication
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.LifecycleTest")
+logger = setup_logger("AIstyCARE.LifecycleTest")
 
 
 # ==========================================
@@ -65,7 +65,7 @@ print("Robot status test passed.")
 print("\n========== ROBOT SPEECH ==========")
 
 speech_result = application.robot.speak(
-    "MistyCare simulation is operational."
+    "AIstyCARE simulation is operational."
 )
 
 assert speech_result is True

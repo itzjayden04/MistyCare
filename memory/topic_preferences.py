@@ -12,7 +12,7 @@ class TopicPreferenceService:
     }
 
     def __init__(self, repository=None):
-        self.logger = setup_logger("MistyCare.TopicPreferences")
+        self.logger = setup_logger("AIstyCARE.TopicPreferences")
         self.repository = repository or TopicPreferenceRepository()
 
     def get_settings(self):

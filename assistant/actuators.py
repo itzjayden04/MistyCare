@@ -1,6 +1,6 @@
-"""Which of Misty's body parts a task needs (owner request 2026-12-09).
+"""Which of Aisty's body parts a task needs (owner request 2026-12-09).
 
-Tasks that need different parts run at the same time: Misty can follow you
+Tasks that need different parts run at the same time: Aisty can follow you
 (wheels + head) while telling a joke (voice), or wave (arms) while it drives.
 Two tasks that need the same part take turns, by importance tier as before.
 """
@@ -28,6 +28,8 @@ def parts_for(kind, payload=None, tier=None):
         return list(PET_PARTS.get(payload.get("behaviour"), (WHEELS, HEAD)))
     if kind_of == "MOVE":
         return list(MOVE_PARTS.get(payload.get("action"), (WHEELS,)))
+    if kind_of == "CARE" and payload.get("what") == "EXERCISE":
+        return [VOICE, HEAD, ARMS]
     if kind_of == "ROUTINE":
         return [WHEELS, HEAD, ARMS]
     return [VOICE]  # conversation, activities, reminders, help, check-ins, charging

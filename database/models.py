@@ -1,6 +1,6 @@
 
 """
-MistyCare - Database Model Foundation
+AIstyCARE - Database Model Foundation
 
 Provides reusable base model functionality
 for future database models.
@@ -48,7 +48,7 @@ class TimestampMixin:
 class ModelBase(Base):
 
     """
-    Common base for MistyCare database models.
+    Common base for AIstyCARE database models.
 
     Provides a primary key and timestamp fields.
     """

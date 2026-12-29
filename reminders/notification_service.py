@@ -18,7 +18,7 @@ class ReminderNotificationService:
     }
 
     def __init__(self, robot=None, mode="SIMULATION"):
-        self.logger = setup_logger("MistyCare.ReminderNotifications")
+        self.logger = setup_logger("AIstyCARE.ReminderNotifications")
         self.robot = robot
         self.mode = str(mode).strip().upper()
         self._lock = RLock()

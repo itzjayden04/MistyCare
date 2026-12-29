@@ -1,6 +1,6 @@
 
 """
-MistyCare - System Health Monitoring
+AIstyCARE - System Health Monitoring
 
 Provides a simple mechanism to report the
 operational status of system components.
@@ -11,7 +11,7 @@ from datetime import datetime
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.Health")
+logger = setup_logger("AIstyCARE.Health")
 
 
 # ==========================================

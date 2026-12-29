@@ -1,6 +1,6 @@
 
 """
-MistyCare - Validated Conversation Pipeline
+AIstyCARE - Validated Conversation Pipeline
 
 Combines conversation context preparation
 and context payload validation into one service.
@@ -29,7 +29,7 @@ class ValidatedContextPipeline:
     Prepares and validates conversation context.
 
     This pipeline does not communicate with an AI provider
-    or Misty hardware.
+    or Aisty hardware.
     """
 
     def __init__(self):

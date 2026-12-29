@@ -1,14 +1,14 @@
-"""Face training and recognition using Misty's built-in camera features.
+"""Face training and recognition using Aisty's built-in camera features.
 
 How faces are learned (owner question, 2026-12-07): you do not upload a
-photo. The person stands about 1 metre in front of Misty, facing it, with
-good light. MistyCare asks Misty to train ("Look at me for a few seconds"),
-Misty's own LED shows its training colours (green = done, yellow = no face
-or more than one face, red = failed), and MistyCare then checks Misty's list
+photo. The person stands about 1 metre in front of Aisty, facing it, with
+good light. AIstyCARE asks Aisty to train ("Look at me for a few seconds"),
+Aisty's own LED shows its training colours (green = done, yellow = no face
+or more than one face, red = failed), and AIstyCARE then checks Aisty's list
 of known faces and says whether it worked. Consent is required for every
-person. Face data stays on the robot; MistyCare stores only the names.
+person. Face data stays on the robot; AIstyCARE stores only the names.
 
-Recognition: Misty reports each face it sees over its WebSocket. A known
+Recognition: Aisty reports each face it sees over its WebSocket. A known
 face gets a friendly greeting (at most once per 10 minutes per person); an
 unknown face becomes an UNRECOGNIZED_PERSON safety detection (tier 1),
 which is spoken and shown in the dashboard. Nothing is recorded as video.
@@ -22,7 +22,7 @@ import time
 from monitoring.error_handler import handle_error
 from monitoring.logger import setup_logger
 
-logger = setup_logger("MistyCare.Faces")
+logger = setup_logger("AIstyCARE.Faces")
 
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9 _'-]{0,29}$")
 TRAINING_SECONDS = 20
@@ -57,16 +57,16 @@ class FaceService:
 
     def list_faces(self):
         if not self.supported:
-            return {"success": False, "error": "Face recognition needs the real Misty (ROBOT_MODE=REAL)."}
+            return {"success": False, "error": "Face recognition needs the real Aisty (ROBOT_MODE=REAL)."}
         faces = self.robot.known_faces()
         if faces is None:
-            return {"success": False, "error": "Could not read Misty's known faces."}
+            return {"success": False, "error": "Could not read Aisty's known faces."}
         return {"success": True, "faces": sorted(faces)}
 
     def train(self, name, consent_confirmed):
         """Start training in the background; the result is announced and notified."""
         if not self.supported:
-            return {"success": False, "error": "Face recognition needs the real Misty (ROBOT_MODE=REAL)."}
+            return {"success": False, "error": "Face recognition needs the real Aisty (ROBOT_MODE=REAL)."}
         if consent_confirmed is not True:
             return {"success": False, "error": "The person must agree to having their face learned (consent required)."}
         name = " ".join(str(name or "").split())
@@ -85,7 +85,7 @@ class FaceService:
 
     def _finish_training(self, name):
         try:
-            self._sleep(1.5)  # let Misty finish speaking before its camera starts
+            self._sleep(1.5)  # let Aisty finish speaking before its camera starts
             if not self.robot.start_face_training(name):
                 self._notify(f"Face training for {name} could not start.", "WARNING",
                              speak="Sorry, I couldn't start face training.", moment="WORRIED")
@@ -106,7 +106,7 @@ class FaceService:
             handle_error("Faces.Training", exc)
         finally:
             self.training = None
-            if self.recognition_enabled:  # training pauses Misty's recognition; keep the camera on
+            if self.recognition_enabled:  # training pauses Aisty's recognition; keep the camera on
                 try:
                     self.robot.set_face_recognition(True)
                 except Exception as exc:
@@ -114,9 +114,9 @@ class FaceService:
 
     def forget(self, name):
         if not self.supported:
-            return {"success": False, "error": "Face recognition needs the real Misty (ROBOT_MODE=REAL)."}
+            return {"success": False, "error": "Face recognition needs the real Aisty (ROBOT_MODE=REAL)."}
         if not self.robot.forget_face(name):
-            return {"success": False, "error": "Misty could not remove that face."}
+            return {"success": False, "error": "Aisty could not remove that face."}
         self._notify(f"Face removed: {name}.", "INFO", speak=f"I've forgotten {name}'s face.")
         return {"success": True, "removed": name}
 
@@ -126,10 +126,10 @@ class FaceService:
 
     def set_recognition(self, enabled, announce=True):
         if not self.supported:
-            return {"success": False, "error": "Face recognition needs the real Misty (ROBOT_MODE=REAL)."}
+            return {"success": False, "error": "Face recognition needs the real Aisty (ROBOT_MODE=REAL)."}
         if enabled:
             if not self.robot.set_face_recognition(True):
-                return {"success": False, "error": "Misty could not start face recognition."}
+                return {"success": False, "error": "Aisty could not start face recognition."}
             self.recognition_enabled = True
             self._start_listener()
             self._notify("Face recognition is on.", "INFO", speak="Face recognition is on." if announce else None)
@@ -141,7 +141,7 @@ class FaceService:
         return {"success": True, "enabled": self.recognition_enabled}
 
     def handle_face(self, label):
-        """React to one recognition result from Misty."""
+        """React to one recognition result from Aisty."""
         label = str(label or "").strip()
         now = self._mono()
         key = label.lower() or "unknown person"

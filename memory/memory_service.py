@@ -1,6 +1,6 @@
 
 """
-MistyCare - Memory Service
+AIstyCARE - Memory Service
 
 Application-level service for managing:
 1. Conversations
@@ -32,7 +32,7 @@ from monitoring.error_handler import handle_error
 # LOGGER
 # ==========================================
 
-logger = setup_logger("MistyCare.MemoryService")
+logger = setup_logger("AIstyCARE.MemoryService")
 
 
 # ==========================================

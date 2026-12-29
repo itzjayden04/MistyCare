@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - AUTONOMOUS MOVEMENT TEST (OFFLINE)
+# AISTYCARE - AUTONOMOUS MOVEMENT TEST (OFFLINE)
 # Owner request 2026-12-07: DeepSeek-chosen moves, never into obstacles
 # ==========================================
 
@@ -64,7 +64,7 @@ def run_tests():
 
     # Never while charging, during an alert, or when switched off.
     charging[0] = True
-    assert motion.perform("dance")["reason"] == "Misty is on its charger"
+    assert motion.perform("dance")["reason"] == "Aisty is on its charger"
     charging[0], alert[0] = False, True
     assert motion.perform("dance")["reason"] == "a safety alert is active"
     alert[0] = False
@@ -87,7 +87,7 @@ def run_tests():
     assert "[action: nod]" in built["request"]["messages"][0]["content"]
     print("AI tag passed.")
 
-    # Real adapter reads Misty's time-of-flight sensors over the WebSocket.
+    # Real adapter reads Aisty's time-of-flight sensors over the WebSocket.
     class Socket:
         def __init__(self, messages):
             self.messages, self.sent = list(messages), []
@@ -114,7 +114,7 @@ def run_tests():
     assert real.get_clearance("front", timeout=1, connect=lambda url, open_timeout=None: socket) == 0.8
     assert socket.sent[0]["Type"] == "TimeOfFlight"
     # Weak readings (status 102 = signal too weak) are not a target: open space on the
-    # real robot jumped between 0.05 and 0.4 m with status 102 (2026-12-09), and Misty
+    # real robot jumped between 0.05 and 0.4 m with status 102 (2026-12-09), and Aisty
     # never moved. They only count when very close; valid readings always count.
     open_space = Socket([tof("Center", 0.267, 102), tof("Left", 0.316, 102), tof("Right", 0.277, 102)] + floor)
     assert real.get_clearance("front", timeout=1, connect=lambda url, open_timeout=None: open_space) == 1.0
@@ -150,7 +150,7 @@ def run_tests():
     robot2.log.clear()
     assert fast.perform("curve_right", requested=True)["success"]
     assert robot2.log[0] == ("move", 0.4, -0.24)
-    # Patrol mode off: Misty won't choose wheel moves itself, but does what it's asked.
+    # Patrol mode off: Aisty won't choose wheel moves itself, but does what it's asked.
     fast.set_enabled(False)
     assert fast.perform("come_closer")["reason"] == "autonomous movement is switched off"
     assert fast.perform("come_closer", requested=True)["success"]
@@ -162,14 +162,14 @@ def run_tests():
     assert fast.get_status()["patrol_mode"] is False and fast.get_status()["speed"] == 0.4
     print("Curves, speed and patrol switch passed.")
 
-    # Direct movement commands and spoken reasons when Misty refuses.
+    # Direct movement commands and spoken reasons when Aisty refuses.
     from assistant import intents
-    for said, move in (("move forward", "come_closer"), ("go closer misty", "come_closer"),
-                       ("misty move backward", "back_up"), ("turn left please", "turn_left")):
+    for said, move in (("move forward", "come_closer"), ("go closer aisty", "come_closer"),
+                       ("aisty move backward", "back_up"), ("turn left please", "turn_left")):
         assert intents.parse(said)["payload"] == {"type": "MOVE", "action": move}, said
     assert "29 centimetres in front of me" in MotionController.explain("obstacle 0.29 m front")
     assert "drop-off" in MotionController.explain("obstacle 0.00 m front")
-    assert "charger" in MotionController.explain("Misty is on its charger")
+    assert "charger" in MotionController.explain("Aisty is on its charger")
     print("ALL AUTONOMOUS MOVEMENT TESTS PASSED.")
 
 

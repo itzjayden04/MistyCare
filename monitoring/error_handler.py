@@ -1,8 +1,8 @@
 
 """
-MistyCare - Centralized Error Handling
+AIstyCARE - Centralized Error Handling
 
-Provides standardized error reporting across MistyCare modules.
+Provides standardized error reporting across AIstyCARE modules.
 """
 
 from monitoring.logger import setup_logger
@@ -20,7 +20,7 @@ def handle_error(
 ) -> None:
 
     """
-    Handles errors consistently across MistyCare.
+    Handles errors consistently across AIstyCARE.
 
     Args:
         module_name: Name of the module reporting the error.
@@ -29,7 +29,7 @@ def handle_error(
     """
 
     event = diagnostic_events.record_error(module_name, error)
-    logger = setup_logger(f"MistyCare.{event['module']}")
+    logger = setup_logger(f"AIstyCARE.{event['module']}")
     # Exception text/tracebacks can contain user content, local paths or secrets.
     logger.error(
         "Module failure. Module: %s | Error type: %s",
@@ -48,7 +48,7 @@ def handle_error(
 class MistyCareError(Exception):
 
     """
-    Base exception for MistyCare application errors.
+    Base exception for AIstyCARE application errors.
     """
 
     pass

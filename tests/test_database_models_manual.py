@@ -1,6 +1,6 @@
 
 """
-MistyCare - Database Model Foundation Test
+AIstyCARE - Database Model Foundation Test
 
 Tests:
 1. Model inheritance
@@ -24,7 +24,7 @@ from database import (
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.ModelTest")
+logger = setup_logger("AIstyCARE.ModelTest")
 
 
 # ==========================================
@@ -89,7 +89,7 @@ session = SessionLocal()
 try:
 
     test_record = TestModel(
-        name="MistyCare Model Test"
+        name="AIstyCARE Model Test"
     )
 
     session.add(test_record)
@@ -104,7 +104,7 @@ try:
     print("Updated At:", test_record.updated_at)
 
     assert test_record.id is not None
-    assert test_record.name == "MistyCare Model Test"
+    assert test_record.name == "AIstyCARE Model Test"
     assert test_record.created_at is not None
     assert test_record.updated_at is not None
 
@@ -140,7 +140,7 @@ try:
 
     assert retrieved_record is not None
 
-    assert retrieved_record.name == "MistyCare Model Test"
+    assert retrieved_record.name == "AIstyCARE Model Test"
 
     print("Retrieved record:", retrieved_record.name)
 

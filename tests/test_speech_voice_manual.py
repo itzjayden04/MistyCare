@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - SPEECH & VOICE INTELLIGENCE TEST
+# AISTYCARE - SPEECH & VOICE INTELLIGENCE TEST
 # Roadmap 7.1 - 7.6
 # ==========================================
 #

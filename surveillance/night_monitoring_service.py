@@ -15,7 +15,7 @@ class NightMonitoringService:
     _TIME = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
     def __init__(self, event_service, repository=None, mode="SIMULATION"):
-        self.logger = setup_logger("MistyCare.NightMonitoring")
+        self.logger = setup_logger("AIstyCARE.NightMonitoring")
         self.event_service = event_service
         self.repository = repository or NightMonitoringRepository()
         self.mode = str(mode).strip().upper()

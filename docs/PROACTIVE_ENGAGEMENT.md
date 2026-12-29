@@ -9,7 +9,7 @@ A check-in is eligible only when all of these conditions hold:
 - The daily attempt limit has not been reached.
 - Quiet hours are inactive.
 - Presence was explicitly set to temporary simulated-present through the development control; sensor detection is unavailable.
-- MistyCare is running in simulation mode.
+- AIstyCARE is running in simulation mode.
 
 Attempts are recorded with type, timestamp and dispatch status. The event table does not store the prompt text, conversation content or inferred mood. `CLAIMED` attempts count toward the rate limits so a restart or dispatch failure cannot cause repeated prompts.
 

@@ -4,4 +4,4 @@ The standalone energy-based detector is available through the authenticated loca
 
 The detector reports speech-like energy intervals using its configured RMS threshold, frame duration, minimum speech frames and end-silence frames. Results contain duration, frame counts, threshold and interval boundaries. Energy classification does not establish that a sound is speech, identify a speaker, transcribe words, or indicate emotion. Audio bytes and derived intervals are not persisted by this endpoint.
 
-No microphone is opened by MistyCare. The dashboard reads a selected file in the browser, sends it to the loopback API for analysis, and displays only the resulting interval metadata. Automatic VAD-triggered listening and microphone capture remain future integration work.
+No microphone is opened by AIstyCARE. The dashboard reads a selected file in the browser, sends it to the loopback API for analysis, and displays only the resulting interval metadata. Automatic VAD-triggered listening and microphone capture remain future integration work.

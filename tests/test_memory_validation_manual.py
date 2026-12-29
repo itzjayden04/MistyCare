@@ -1,6 +1,6 @@
 
 """
-MistyCare - Memory Validation Test
+AIstyCARE - Memory Validation Test
 
 Tests:
 1. Valid memory content
@@ -34,7 +34,7 @@ from memory import MemoryService
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.ValidationTest")
+logger = setup_logger("AIstyCARE.ValidationTest")
 
 
 # ==========================================
@@ -44,10 +44,10 @@ logger = setup_logger("MistyCare.ValidationTest")
 print("\n========== VALID MEMORY CONTENT ==========")
 
 result = validate_memory_content(
-    "MistyCare validation test."
+    "AIstyCARE validation test."
 )
 
-assert result == "MistyCare validation test."
+assert result == "AIstyCARE validation test."
 
 print("Valid memory content accepted.")
 
@@ -218,8 +218,8 @@ except ValueError:
 print("\n========== MESSAGE VALIDATION ==========")
 
 assert validate_message_content(
-    "Hello MistyCare."
-) == "Hello MistyCare."
+    "Hello AIstyCARE."
+) == "Hello AIstyCARE."
 
 try:
 

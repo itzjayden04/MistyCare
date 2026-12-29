@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - FALL DETECTION (TEMPORAL CLASSIFIER)
+# AISTYCARE - FALL DETECTION (TEMPORAL CLASSIFIER)
 # Roadmap 3.7
 # ==========================================
 

@@ -1,6 +1,6 @@
 
 """
-MistyCare - Database Schema Test
+AIstyCARE - Database Schema Test
 
 Tests:
 1. Schema registration
@@ -28,7 +28,7 @@ from database import (
 from monitoring.logger import setup_logger
 
 
-logger = setup_logger("MistyCare.SchemaTest")
+logger = setup_logger("AIstyCARE.SchemaTest")
 
 
 # ==========================================
@@ -97,7 +97,7 @@ print("\n========== CONVERSATION CREATION ==========")
 with transactional_session() as session:
 
     conversation = Conversation(
-        title="MistyCare Schema Test",
+        title="AIstyCARE Schema Test",
         status="ACTIVE"
     )
 
@@ -130,7 +130,7 @@ with transactional_session() as session:
 
         role="USER",
 
-        content="Hello MistyCare."
+        content="Hello AIstyCARE."
 
     )
 

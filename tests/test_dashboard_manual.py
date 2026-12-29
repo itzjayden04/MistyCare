@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - MONITORING DASHBOARD TEST
+# AISTYCARE - MONITORING DASHBOARD TEST
 # Roadmap 10.1 - 10.7
 # ==========================================
 #
@@ -51,15 +51,16 @@ def run_tests():
     print("==========================================\n")
 
     html = DASHBOARD.read_text(encoding="utf-8")
+    files = {n: (DASHBOARD.parent / n).read_text(encoding="utf-8") for n in ("aisty3d.js", "live.js", "care.js")}
 
     # ------------------------------------------
     # 1. Dashboard calls only existing API routes
     # ------------------------------------------
     print("[1] Dashboard API references...")
     app = create_app(runtime=None, api_token=TOKEN)
-    routes = [route_pattern(r.path) for r in app.routes if getattr(r, "path", "").startswith("/api/")]
+    routes = [route_pattern(path) for path in app.openapi()["paths"] if path.startswith("/api/")]
     calls = set()
-    for raw in re.findall(r"""(?:api|post)\(\s*[`"'](/api/v1/[^`"'?]*)""", html):
+    for raw in re.findall(r"""(?:api|post)\(\s*[`"'](/api/v1/[^`"'?]*)""", html + "".join(files.values())):
         calls.add(re.sub(r"\$\{[^}]+\}", "X", raw))
     print(f"{len(calls)} distinct API paths referenced")
     missing = sorted(path for path in calls if not any(p.match(path) for p in routes))
@@ -77,7 +78,7 @@ def run_tests():
     assert len(scripts) == 4  # page, control centre, app shell, manual/faces/help
     node = shutil.which("node")
     if node:
-        for index, script in enumerate(scripts):
+        for index, script in enumerate(scripts + list(files.values())):
             path = Path(tempfile.gettempdir()) / f"mistycare_dashboard_{index}.js"
             path.write_text(script, encoding="utf-8")
             result = subprocess.run([node, "--check", str(path)], capture_output=True, text=True)
@@ -86,10 +87,20 @@ def run_tests():
         print("Node syntax check passed.")
     else:
         print("Node.js not installed; syntax check skipped.")
-    for added in scripts[1:]:
+    for added in scripts[1:] + list(files.values()):
         assert "innerHTML" not in added  # dynamic values only via textContent
     assert "localStorage" not in html and "sessionStorage.setItem(\"token" not in html  # token never stored
-    assert all("bearerToken" not in added for added in scripts[1:])  # control centre never sees the token
+    assert all("bearerToken" not in added for added in scripts[1:] + list(files.values()))  # control centre never sees the token
+    # Everything is served from this computer, and every element a script asks for exists.
+    assert not re.search(r"""(?:src|href)=["']https?://""", html) and "@import" not in (DASHBOARD.parent / "dashboard.css").read_text(encoding="utf-8")
+    ids = set(re.findall(r'\bid="([^"$]+)"', html)) | {"mc-safe-stop", "shell-mode", "page-system"}
+    wanted = set(re.findall(r"""(?:\$|getElementById)\("([\w-]+)"\)""", "".join(scripts) + "".join(files.values())))
+    assert not wanted - ids, wanted - ids
+    # Navigation: every panel in the page belongs to exactly one section, and every heading in the map exists.
+    stems = scripts[2][scripts[2].index("const STEMS"):scripts[2].index("const main =")]
+    headings = [h for h in re.findall(r"<h2>([^<]+)</h2>", html)]
+    for heading in headings:
+        assert stems.count(f'"{heading}"') >= 1 or heading == "Control centre", f"Not in the navigation: {heading}"
     print("JavaScript passed.")
 
     # ------------------------------------------

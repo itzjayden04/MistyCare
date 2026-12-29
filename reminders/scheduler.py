@@ -22,7 +22,7 @@ class ReminderScheduler:
         quiet_hours_provider=None,
         busy_provider=None,
     ):
-        self.logger = setup_logger("MistyCare.ReminderScheduler")
+        self.logger = setup_logger("AIstyCARE.ReminderScheduler")
         if reminder_service is None or not callable(
             getattr(reminder_service, "deliver_due_reminders", None)
         ):

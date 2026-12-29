@@ -1,6 +1,6 @@
 
 """
-MistyCare - Validated Context Pipeline Manual Test
+AIstyCARE - Validated Context Pipeline Manual Test
 
 Tests end-to-end context preparation
 and validation through the unified pipeline.

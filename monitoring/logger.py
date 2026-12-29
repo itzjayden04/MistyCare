@@ -1,8 +1,8 @@
 
 """
-MistyCare - Central Logging System
+AIstyCARE - Central Logging System
 
-Provides centralized logging for all MistyCare modules.
+Provides centralized logging for all AIstyCARE modules.
 Logs are displayed in the terminal and saved to a log file.
 """
 
@@ -43,7 +43,7 @@ DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 # LOGGER INITIALIZATION
 # ==========================================
 
-def setup_logger(name: str = "MistyCare") -> logging.Logger:
+def setup_logger(name: str = "AIstyCARE") -> logging.Logger:
 
     logger = logging.getLogger(name)
 

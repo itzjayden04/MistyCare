@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - CONVERSATION PERSISTENCE INTEGRATION TEST
+# AISTYCARE - CONVERSATION PERSISTENCE INTEGRATION TEST
 # Roadmap 2.7.5 [Section 9.2.5]
 # ==========================================
 #

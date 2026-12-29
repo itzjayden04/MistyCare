@@ -1,5 +1,5 @@
 # ==========================================
-# MISTYCARE - LEDS, FACES AND SPOKEN STATUS TEST (OFFLINE)
+# AISTYCARE - LEDS, FACES AND SPOKEN STATUS TEST (OFFLINE)
 # Owner requests 2026-12-07 (LED scheme, face recognition, read-aloud status)
 # ==========================================
 
@@ -196,7 +196,7 @@ def run_tests():
     faces.handle_face("unknown person")
     assert pipeline.ingested == [("UNRECOGNIZED_PERSON", "MISTY_FACE_RECOGNITION")]
 
-    # WebSocket listener parses Misty's events and subscribes correctly.
+    # WebSocket listener parses Aisty's events and subscribes correctly.
     messages = ["Registration Status: API event registered.",
                 json.dumps({"eventName": "MistyCareFaces", "message": {"label": "Sakinah", "distance": 0.4}}),
                 json.dumps({"eventName": "MistyCareFaces", "message": {"label": "unknown person"}})]
